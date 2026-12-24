@@ -1,14 +1,88 @@
 # BGT digital twins of real Parkinson's patients
 
-Tunes the basal ganglia-thalamic (BGT) model of `BGT-Model-Optimization` until its **p_beta** matches a
-given patient's STN recording, OFF and ON medication, and then lets you stimulate the result in closed loop.
+Give it a patient's STN recordings, one per condition (rest, movement, ON medication, DBS...). It returns **one brain**, a tuned version of the
+basal ganglia-thalamic (BGT) model of `BGT-Model-Optimization`, whose **p_beta** follows that patient in every condition, drifts over time
+as the patient's did, and responds to DBS, so it can be used in closed loop.
 
-![p_beta match](figures/pbeta_match.png)
+![twins vs patients](figures/brains.png)
 
 ## Use it
 
 ```bash
 pip install -r requirements.txt            # also needs gcc
+python3 make_twin.py --id P01 --fs 1000 --rec off_rest=off.csv --rec on_rest=on.csv --rec off_walk=walk.csv \
+                     --dbs off_rest=off_stim.csv --out P01.json                                   # about 3 min on 4 cores
+python3 simulate_twin.py P01.json "60:off_rest, 60:off_rest@130/1000, 60:0.5*on_rest, 60:on_rest+off_walk" --out run1
+```
+One bipolar channel per file (.csv/.txt/.npy, >= 55 s, any unit, same contacts throughout); the first `--rec` is the reference. The last 30 % of each
+recording is held out and the tool prints twin vs patient on it. `--dbs` is optional but matters: without it the twin gets the average patient's DBS response.
+
+```python
+from pdtwin.brain import Brain
+b = Brain.load("P01.json"); s = b.session(seed=1)
+o = s.step(1000, mode="off_rest", freq=130, amp=1000)              # 1 s; state carries over, change anything at each step
+o["p_beta"], o["i_rms"], o["rates_hz"]                             # b.lfp(o["vgi"]) = 13-35 Hz signal in the patient's units (use longer pieces)
+s.step(1000, mode={"on_rest": .5})                                 # half-way to ON;  {"on_rest": 1, "off_walk": 1} adds two shifts
+```
+
+## How a twin is built
+
+- **The brain:** 12 circuit parameters, fixed random wiring, and a fixed electrode (which STN cells DBS reaches, and how many). Never changes between modes.
+- **A mode** is a small, penalised shift of the 12 parameters. Shifts scale and add. A mode the shared brain misses by more than 15 % gets its own file, `<out>_<mode>.json`.
+- **Time:** a slow state with the amplitude and persistence measured in the patient moves the circuit along its "beta axis".
+  `simulate(..., p_beta_course=(t, p_beta))` replays a recorded course instead.
+- **DBS:** the measured drop in p_beta helps pick the circuit; the measured change of the whole beta spectrum then sets the electrode.
+
+## Results on data the twins never saw
+
+Median |log error| of p_beta. 20 patients (ds004998), fitted on the first half of five recordings.
+
+| Condition | Twin | Patient's own fitted recording |
+|---|---|---|
+| Rest / hold / move, OFF | 4.4 / 6.4 / 5.3 % | 3.0 / 4.7 / 4.3 % |
+| Rest / hold, ON | 3.8 / 6.1 % | 2.3 / 2.7 % |
+| Separate later rest, OFF / ON | 11.3 / 6.0 % | 8.8 / 5.2 % |
+| Moving ON, **never fitted**, made by adding two shifts | 6.8 % | 11.6 % if movement is ignored |
+
+Changes from OFF rest correlate r = 0.84 with the patient's. Spectrum shape r = 0.74-0.82 (patient's own halves 0.96-0.97, another patient about 0).
+Replaying a time course: r = 0.85 (5 s smoothing). Holding is so close to rest that assuming OFF rest (4.3 %) beats the fitted mode.
+
+**DBS**, 30 hemispheres of 15 patients (zenodo 19371521), fitted while seated. Error of log p_beta(DBS)/p_beta(no DBS):
+
+| | Standing (unseen), median | Walking (unseen), median | Both, mean |
+|---|---|---|---|
+| **Twin** | 8.7 % (r = 0.79) | 7.7 % (r = 0.83) | **9.2 %** |
+| Twin without the spectrum-based electrode step | 10.4 % | 7.1 % | 12.8 % |
+| Copy the patient's seated effect | 7.4 % | 6.2 % | 9.7 % |
+| Average patient | 10.4 % | 14.3 % | 17.1 % |
+| Assume no effect | 7.9 % | 11.7 % | 16.6 % |
+
+The mean gain over the average patient (-7.8 points, 95 % CI -12.9 to -3.0) and from the electrode step (-3.6, CI -6.9 to -0.7) is supported; the twin
+**ties** with copying the seated effect (-0.4, CI -2.5 to +1.5). `scripts/27_dbs_stats.py`, bootstrap over patients.
+
+## Limits of the twins
+
+- **Beta band only.** Nothing outside 13-35 Hz, no symptoms, no behaviour. "Behaves like the patient" means p_beta, beta spectrum, and its fluctuation.
+- **Only recorded conditions are reliable**, plus sums of them with a wider error (moving ON: 90th percentile 28 %).
+- **The beta spectrum during DBS is weaker than without it** (r = 0.63-0.66 vs 0.75-0.82), and the change DBS makes to its shape is
+  predicted hardly better than assuming no change. Trust total p_beta more.
+- **Amplitude and frequency response are model predictions.** Patients had one clinical setting; it is assumed to equal 130 Hz, 1000 uA/cm2.
+  Closed-loop results at other settings are hypotheses, not patient-validated.
+- **Twins fluctuate a little less than patients** (1 s windows 0.15 vs 0.19; 5 s 0.08 vs 0.11). Different seeds differ by about 5 % over 30 s: average several.
+- One run reads about 2 % high on average; an extra correction step was tried and did not reduce the error.
+- The electrode position is an effective description fitted to the response, not anatomy. The circuit parameters are not unique either (see below).
+
+---
+
+# Version 1: OFF/ON twins
+
+The first version, one circuit per hemisphere with a `med` variable. Kept because the emulator, the metric and the DBS coupling come from it.
+
+![p_beta match](figures/pbeta_match.png)
+
+## Use version 1
+
+```bash
 python3 fit_patient.py --off off.csv --on on.csv --fs 1000 [--dbs-ratio 0.8] --out twin.json   # ~2 min, any amplitude unit
 ```
 ```python
@@ -43,7 +117,7 @@ rest is **held out** (36 OFF and 33 ON recordings).
    proposal is run in the real model, and the emulator is retrained on the results. Loss: p_beta, spectral
    shape, window-to-window variability, plausible firing rates.
 
-## Results
+## Results of version 1
 
 p_beta error = |log ratio|, median over hemispheres, simulated with seeds not used for selection.
 
@@ -91,7 +165,7 @@ gives every STN cell the same current, so all lock to the pulses at once and p_b
   random network realisations. It prints the ratio re-measured on independent seeds and warns above 10 %.
 - `TwinPatient(..., coverage=1, spread=0)` restores the original coupling.
 
-## Limits - read before using the twins
+## Limits of version 1
 
 - **Parameters are not identifiable.** Two independent fits of the same patient are as far apart as fits of
   two different patients (mean distance 0.33 in both cases). Do not interpret individual values as physiology.
@@ -105,4 +179,5 @@ gives every STN cell the same current, so all lock to the pulses at once and p_b
 
 ## Reproduce
 
-`scripts/01` to `14` in order; `run_rest2.sh` and `run_controls.sh` show the exact control runs. `results/fit_main.pkl` holds the released twins.
+Version 2: `20` and `21` (task data), `22 fit`, `24` (electrode step), then `22 report [dir]`, `23`, `25`, `27`, `28`; twins and test runs are in `results/brains*`.
+Version 1: `scripts/01` to `14` in order; `run_rest2.sh` and `run_controls.sh` show the exact control runs. `results/fit_main.pkl` holds the released twins.
