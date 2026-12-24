@@ -1,0 +1,52 @@
+== noise0: |log p_beta error| in % : median / 90th pct / Pearson r (log)
+OFF fit  n=40  twin   3.4 /   8.1 / r=0.98
+OFF test n=36  twin   6.4 /  20.2 / r=0.90 | patient's own other recording 5.8 | cohort mean 23.4
+ON  fit  n=39  twin   2.4 /   8.7 / r=0.99
+ON  test n=33  twin   4.4 /  19.9 / r=0.95 | patient's own other recording 3.3 | cohort mean 14.1
+ON/OFF log-ratio: r fit 0.99  r test 0.77 | own other recording r 0.75
+spectrum corr 13-35 Hz median fit 0.69; strong-beta states (n=22): 0.83, peak error 2.6 Hz
+window CV: patient 0.20 twin 0.13; rates STN/GPe/GPi median [ 13.  35. 114.]
+== cma: p_beta(GPi) with DBS / without; median [IQR] over twins, fraction of twins suppressed
+ 130 Hz     0: GPi 1.00 [1.00,1.00] 0% | STN 1.00 | default model GPi 1.00 | STN rate 18
+ 130 Hz    50: GPi 1.01 [0.99,1.03] 0% | STN 1.01 | default model GPi 1.05 | STN rate 18
+ 130 Hz   100: GPi 1.01 [0.99,1.05] 5% | STN 1.01 | default model GPi 1.07 | STN rate 19
+ 130 Hz   200: GPi 1.06 [1.02,1.09] 0% | STN 1.01 | default model GPi 1.11 | STN rate 22
+ 130 Hz   300: GPi 1.20 [1.08,1.30] 15% | STN 0.98 | default model GPi 1.31 | STN rate 55
+ 130 Hz   500: GPi 0.40 [0.32,0.58] 100% | STN 0.81 | default model GPi 0.69 | STN rate 132
+ 130 Hz  1000: GPi 0.31 [0.23,0.53] 100% | STN 0.58 | default model GPi 0.69 | STN rate 130
+ 130 Hz  2000: GPi 0.30 [0.22,0.49] 100% | STN 0.43 | default model GPi 0.71 | STN rate 130
+ 130 Hz  3000: GPi 0.30 [0.22,0.47] 100% | STN 0.40 | default model GPi 0.73 | STN rate 130
+ 130 Hz  5000: GPi 0.30 [0.20,0.49] 100% | STN 0.38 | default model GPi 0.70 | STN rate 130
+  20 Hz   300: GPi 1.19 [1.09,1.29] 0% | STN 1.03 | default model GPi 1.35 | STN rate 23
+  20 Hz  3000: GPi 1.30 [1.12,1.45] 10% | STN 1.18 | default model GPi 1.25 | STN rate 33
+  60 Hz   300: GPi 1.10 [1.05,1.23] 20% | STN 0.99 | default model GPi 1.21 | STN rate 38
+  60 Hz  3000: GPi 0.49 [0.44,0.66] 95% | STN 0.81 | default model GPi 0.65 | STN rate 62
+  90 Hz   300: GPi 1.17 [1.01,1.37] 15% | STN 0.98 | default model GPi 1.32 | STN rate 46
+  90 Hz  3000: GPi 0.36 [0.27,0.62] 100% | STN 0.54 | default model GPi 0.80 | STN rate 90
+ 160 Hz   300: GPi 1.19 [1.01,1.34] 10% | STN 0.97 | default model GPi 1.22 | STN rate 60
+ 160 Hz  3000: GPi 0.21 [0.14,0.29] 100% | STN 0.34 | default model GPi 0.22 | STN rate 160
+ 180 Hz   300: GPi 1.18 [1.02,1.36] 10% | STN 0.93 | default model GPi 1.09 | STN rate 63
+ 180 Hz  3000: GPi 0.24 [0.17,0.29] 100% | STN 0.30 | default model GPi 0.26 | STN rate 180
+== main: |log p_beta error| in % : median / 90th pct / Pearson r (log)
+OFF fit  n=40  twin   3.2 /   8.7 / r=0.98
+OFF test n=36  twin   5.7 /  26.6 / r=0.89 | patient's own other recording 5.8 | cohort mean 23.4
+ON  fit  n=39  twin   4.8 /  14.8 / r=0.98
+ON  test n=33  twin   5.4 /  13.6 / r=0.94 | patient's own other recording 3.3 | cohort mean 14.1
+ON/OFF log-ratio: r fit 0.95  r test 0.63 | own other recording r 0.75
+spectrum corr 13-35 Hz median fit 0.80; strong-beta states (n=22): 0.85, peak error 2.6 Hz
+window CV: patient 0.20 twin 0.12; rates STN/GPe/GPi median [ 17.  43. 120.]
+bank 9216  emulator held-out R2: spectrum 0.877 cv 0.51 rates [0.994 0.994 0.994]  71s
+round 0  sims 474  best loss median 11.42 max 330.99  370s
+round 1  sims 474  best loss median 9.19 max 172.63  663s
+round 2  sims 474  best loss median 7.95 max 172.63  947s
+round 3  sims 474  best loss median 6.94 max 172.63  1131s
+DONE nomed: |p_beta error| median OFF 6.5% ON 8.8%  max 57%  loss median 9.69  1483s
+== nomed: |log p_beta error| in % : median / 90th pct / Pearson r (log)
+OFF fit  n=40  twin   7.5 /  29.8 / r=0.80
+OFF test n=36  twin   9.5 /  26.0 / r=0.86 | patient's own other recording 5.8 | cohort mean 23.4
+ON  fit  n=39  twin   8.1 /  29.7 / r=0.93
+ON  test n=33  twin  10.6 /  23.9 / r=0.88 | patient's own other recording 3.3 | cohort mean 14.1
+ON/OFF log-ratio: r fit -0.04  r test -0.03 | own other recording r 0.75
+spectrum corr 13-35 Hz median fit 0.73; strong-beta states (n=22): 0.79, peak error 1.6 Hz
+window CV: patient 0.20 twin 0.12; rates STN/GPe/GPi median [ 16.  48. 104.]
+ALLDONE

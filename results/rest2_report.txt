@@ -1,0 +1,85 @@
+== cma: |log p_beta error| in % : median / 90th pct / Pearson r (log)
+OFF fit  n=20  twin   4.5 /   9.9 / r=0.97
+OFF test n=16  twin  11.0 /  26.4 / r=0.86 | patient's own other recording 10.9 | cohort mean 25.5
+ON  fit  n=20  twin   3.8 /  12.6 / r=0.99
+ON  test n=14  twin   9.2 /  22.7 / r=0.96 | patient's own other recording 3.9 | cohort mean 26.5
+ON/OFF log-ratio: r fit 0.97  r test 0.44 | own other recording r 0.54
+spectrum corr 13-35 Hz median fit 0.28; strong-beta states (n=13): 0.23, peak error 4.2 Hz
+window CV: patient 0.20 twin 0.11; rates STN/GPe/GPi median [ 17.  46. 101.]
+0cGdk9-L loss 0.39  280 sims 372s
+0cGdk9-R loss 0.84  280 sims 359s
+2IU8mi-L loss 3.64  280 sims 350s
+2IU8mi-R loss 7.14  280 sims 364s
+2IhVOz-L loss 9.06  280 sims 387s
+2IhVOz-R loss 4.99  280 sims 377s
+6m9kB5-L loss 32.31  280 sims 459s
+6m9kB5-R loss 36.54  280 sims 415s
+8RgPiG-L loss 15.56  280 sims 365s
+8RgPiG-R loss 5.20  280 sims 366s
+AB2PeX-L loss 7.12  280 sims 339s
+AB2PeX-R loss 4.24  280 sims 344s
+AbzsOg-L loss 1.94  280 sims 309s
+AbzsOg-R loss 2.62  280 sims 337s
+BYJoWR-L loss 5.95  280 sims 356s
+BYJoWR-R loss 3.10  280 sims 339s
+FIyfdR-L loss 2.58  280 sims 394s
+FIyfdR-R loss 1.32  280 sims 384s
+FYbcap-L loss 3.41  280 sims 324s
+FYbcap-R loss 5.48  280 sims 339s
+PuPVlx-L loss 2.10  280 sims 331s
+PuPVlx-R loss 5.84  280 sims 342s
+QZTsn6-L loss 2.30  280 sims 348s
+QZTsn6-R loss 3.82  280 sims 346s
+VopvKx-L loss 3.14  280 sims 421s
+VopvKx-R loss 2.02  280 sims 411s
+dCsWjQ-L loss 0.75  140 sims 177s
+dCsWjQ-R loss 2.28  280 sims 372s
+gNX5yb-L loss 3.23  280 sims 405s
+gNX5yb-R loss 1.59  280 sims 382s
+hnetKS-L loss 1.71  280 sims 398s
+hnetKS-R loss 1.11  280 sims 417s
+i4oK0F-L loss 4.44  280 sims 383s
+i4oK0F-R loss 5.07  280 sims 337s
+iDpl28-L loss 3.35  280 sims 341s
+iDpl28-R loss 2.50  280 sims 359s
+jyC0j3-L loss 1.46  280 sims 339s
+jyC0j3-R loss 3.51  280 sims 341s
+oLNpHd-L loss 2.44  280 sims 349s
+oLNpHd-R loss 13.73  280 sims 341s
+DONE 3.2933006470972543
+== polished: |log p_beta error| in % : median / 90th pct / Pearson r (log)
+OFF fit  n=40  twin   2.4 /   6.8 / r=0.99
+OFF test n=36  twin   6.1 /  19.7 / r=0.91 | patient's own other recording 5.8 | cohort mean 23.4
+ON  fit  n=39  twin   3.3 /  11.5 / r=0.98
+ON  test n=33  twin   5.4 /  15.3 / r=0.96 | patient's own other recording 3.3 | cohort mean 14.1
+ON/OFF log-ratio: r fit 0.98  r test 0.74 | own other recording r 0.75
+spectrum corr 13-35 Hz median fit 0.76; strong-beta states (n=22): 0.85, peak error 2.6 Hz
+window CV: patient 0.20 twin 0.12; rates STN/GPe/GPi median [ 18.  43. 121.]
+== polished: p_beta(GPi) with DBS / without; median [IQR] over twins, fraction of twins suppressed
+ 130 Hz     0: GPi 1.00 [1.00,1.00] 0% | STN 1.00 | default model GPi 1.00 | STN rate 18
+ 130 Hz    50: GPi 0.99 [0.97,1.03] 2% | STN 1.00 | default model GPi 1.05 | STN rate 18
+ 130 Hz   100: GPi 1.01 [0.98,1.05] 5% | STN 1.00 | default model GPi 1.07 | STN rate 19
+ 130 Hz   200: GPi 1.08 [1.02,1.14] 5% | STN 1.00 | default model GPi 1.11 | STN rate 21
+ 130 Hz   300: GPi 1.38 [1.00,1.61] 12% | STN 0.90 | default model GPi 1.31 | STN rate 43
+ 130 Hz   500: GPi 0.27 [0.24,0.36] 100% | STN 0.65 | default model GPi 0.69 | STN rate 131
+ 130 Hz  1000: GPi 0.16 [0.13,0.27] 100% | STN 0.44 | default model GPi 0.69 | STN rate 130
+ 130 Hz  2000: GPi 0.15 [0.12,0.23] 100% | STN 0.35 | default model GPi 0.71 | STN rate 130
+ 130 Hz  3000: GPi 0.14 [0.12,0.22] 100% | STN 0.32 | default model GPi 0.73 | STN rate 130
+ 130 Hz  5000: GPi 0.15 [0.12,0.23] 100% | STN 0.29 | default model GPi 0.70 | STN rate 130
+  20 Hz   300: GPi 1.23 [1.18,1.30] 0% | STN 1.06 | default model GPi 1.35 | STN rate 22
+  20 Hz  3000: GPi 1.37 [1.26,1.56] 2% | STN 1.16 | default model GPi 1.25 | STN rate 33
+  60 Hz   300: GPi 1.43 [1.07,1.54] 8% | STN 1.00 | default model GPi 1.21 | STN rate 33
+  60 Hz  3000: GPi 0.36 [0.27,0.45] 95% | STN 0.67 | default model GPi 0.65 | STN rate 61
+  90 Hz   300: GPi 1.38 [1.07,1.63] 15% | STN 0.94 | default model GPi 1.32 | STN rate 39
+  90 Hz  3000: GPi 0.18 [0.14,0.27] 100% | STN 0.42 | default model GPi 0.80 | STN rate 90
+ 160 Hz   300: GPi 1.35 [0.96,1.64] 15% | STN 0.88 | default model GPi 1.22 | STN rate 47
+ 160 Hz  3000: GPi 0.17 [0.12,0.21] 100% | STN 0.26 | default model GPi 0.22 | STN rate 160
+ 180 Hz   300: GPi 1.37 [0.99,1.67] 20% | STN 0.86 | default model GPi 1.09 | STN rate 49
+ 180 Hz  3000: GPi 0.17 [0.12,0.21] 100% | STN 0.23 | default model GPi 0.26 | STN rate 180
+bank 9216  emulator held-out R2: spectrum 0.877 cv 0.51 rates [0.994 0.994 0.994]  41s
+round 0  sims 474  best loss median 9.05 max 59.30  215s
+round 1  sims 474  best loss median 7.23 max 51.22  387s
+round 2  sims 474  best loss median 6.02 max 41.86  564s
+round 3  sims 474  best loss median 5.48 max 39.03  716s
+round 4  sims 474  best loss median 4.57 max 39.03  876s
+DONE noise0: |p_beta error| median OFF 2.4% ON 3.7%  max 12%  loss median 4.69  1183s

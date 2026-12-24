@@ -21,7 +21,7 @@ def read(p, fs):
     x = np.load(p) if str(p).endswith(".npy") else np.loadtxt(p, delimiter=",", ndmin=1)
     x = np.asarray(x, float).squeeze()
     if x.ndim != 1: sys.exit(f"{p}: expected one channel, got shape {x.shape}")
-    if len(x) < 60 * fs: sys.exit(f"{p}: need at least 60 s, got {len(x)/fs:.0f} s")
+    if len(x) < 55 * fs: sys.exit(f"{p}: need at least 55 s, got {len(x)/fs:.0f} s")
     if not np.isfinite(x).all(): sys.exit(f"{p}: contains NaN/inf")
     r = Fraction(FS / fs).limit_denominator(1000); x = resample_poly(x - x.mean(), r.numerator, r.denominator)
     x = sosfiltfilt(butter(4, 1, "high", fs=FS, output="sos"), x); s = 1.4826 * np.median(np.abs(x - np.median(x)))

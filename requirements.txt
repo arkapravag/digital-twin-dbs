@@ -1,0 +1,7 @@
+numpy
+scipy
+specparam
+jax
+optax
+cma
+matplotlib
