@@ -1,0 +1,37 @@
+bank 9216  emulator held-out R2: spectrum 0.877 cv 0.51 rates [0.994 0.994 0.994]  43s
+round 0  sims 474  best loss median 6.90 max 52.73  209s
+round 1  sims 474  best loss median 5.47 max 40.90  381s
+round 2  sims 474  best loss median 4.64 max 34.06  517s
+round 3  sims 474  best loss median 3.90 max 34.06  657s
+round 4  sims 474  best loss median 3.68 max 34.06  801s
+round 5  sims 474  best loss median 3.67 max 34.06  954s
+DONE main: |p_beta error| median OFF 2.5% ON 2.5%  max 23%  loss median 3.36  1229s
+== main: |log p_beta error| in % : median / 90th pct / Pearson r (log)
+OFF fit  n=40  twin   2.9 /   6.5 / r=0.99
+OFF test n=36  twin   5.8 /  24.6 / r=0.90 | patient's own other recording 5.8 | cohort mean 23.4
+ON  fit  n=39  twin   4.6 /  13.3 / r=0.98
+ON  test n=33  twin   3.6 /  13.7 / r=0.94 | patient's own other recording 3.3 | cohort mean 14.1
+ON/OFF log-ratio: r fit 0.96  r test 0.63 | own other recording r 0.75
+spectrum corr 13-35 Hz median fit 0.81; strong-beta states (n=22): 0.85, peak error 1.6 Hz
+window CV: patient 0.20 twin 0.12; rates STN/GPe/GPi median [ 17.  43. 120.]
+== main: p_beta(GPi) with DBS / without; median [IQR] over twins, fraction of twins suppressed
+ 130 Hz     0: GPi 1.00 [1.00,1.00] 0% | STN 1.00 | default model GPi 1.00 | STN rate 17
+ 130 Hz    50: GPi 1.00 [0.96,1.03] 8% | STN 1.00 | default model GPi 1.05 | STN rate 17
+ 130 Hz   100: GPi 1.01 [0.97,1.05] 5% | STN 0.99 | default model GPi 1.07 | STN rate 17
+ 130 Hz   200: GPi 1.09 [1.01,1.15] 5% | STN 1.02 | default model GPi 1.11 | STN rate 20
+ 130 Hz   300: GPi 1.36 [0.98,1.62] 22% | STN 0.90 | default model GPi 1.31 | STN rate 45
+ 130 Hz   500: GPi 0.25 [0.19,0.34] 100% | STN 0.72 | default model GPi 0.69 | STN rate 132
+ 130 Hz  1000: GPi 0.17 [0.12,0.25] 100% | STN 0.45 | default model GPi 0.69 | STN rate 130
+ 130 Hz  2000: GPi 0.16 [0.10,0.21] 100% | STN 0.37 | default model GPi 0.71 | STN rate 130
+ 130 Hz  3000: GPi 0.16 [0.09,0.23] 100% | STN 0.32 | default model GPi 0.73 | STN rate 130
+ 130 Hz  5000: GPi 0.15 [0.11,0.23] 100% | STN 0.31 | default model GPi 0.70 | STN rate 130
+  20 Hz   300: GPi 1.24 [1.18,1.33] 0% | STN 1.06 | default model GPi 1.35 | STN rate 21
+  20 Hz  3000: GPi 1.35 [1.27,1.52] 5% | STN 1.16 | default model GPi 1.25 | STN rate 32
+  60 Hz   300: GPi 1.32 [1.09,1.55] 12% | STN 0.98 | default model GPi 1.21 | STN rate 33
+  60 Hz  3000: GPi 0.34 [0.26,0.43] 98% | STN 0.68 | default model GPi 0.65 | STN rate 61
+  90 Hz   300: GPi 1.37 [1.02,1.56] 18% | STN 0.95 | default model GPi 1.32 | STN rate 39
+  90 Hz  3000: GPi 0.21 [0.16,0.29] 100% | STN 0.44 | default model GPi 0.80 | STN rate 90
+ 160 Hz   300: GPi 1.41 [0.94,1.66] 22% | STN 0.84 | default model GPi 1.22 | STN rate 47
+ 160 Hz  3000: GPi 0.15 [0.12,0.18] 100% | STN 0.27 | default model GPi 0.22 | STN rate 160
+ 180 Hz   300: GPi 1.44 [0.91,1.67] 25% | STN 0.82 | default model GPi 1.09 | STN rate 49
+ 180 Hz  3000: GPi 0.16 [0.12,0.21] 100% | STN 0.24 | default model GPi 0.26 | STN rate 180

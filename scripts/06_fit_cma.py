@@ -1,15 +1,18 @@
 """Direct optimisation on the simulator (no emulator): CMA-ES over 12 circuit + 3 medication parameters.
 
 Same targets, bounds, loss and final selection as 04_fit.py. Cold start from the centre of the
-parameter space, so no information from the simulation bank is used.
-usage: 06_fit_cma.py <tag> [--gens G] [--ids a,b,...]
+parameter space (unless --warm), so no information from the simulation bank is used.
+usage: 06_fit_cma.py <tag> [--gens G] [--ids a,b,...] [--warm <tag2>]
+  --warm: start from the solutions of another fit with a small step size; the starting point stays in
+          the final shortlist, so polishing can only be accepted if it wins on the selection seeds.
 """
 import sys, pickle, time, warnings; sys.path.insert(0, "."); warnings.filterwarnings("ignore")
 from multiprocessing import Pool
 import numpy as np, cma
 from pdtwin.twin import *
 G = int(sys.argv[sys.argv.index("--gens") + 1]) if "--gens" in sys.argv else 40
-POP = 12; BAD = 1e4
+WARM = sys.argv[sys.argv.index('--warm') + 1] if '--warm' in sys.argv else None
+POP = 10 if WARM else 12; BAD = 1e4
 
 def evaluate(u, m, tg, seeds, tmax):
     L = .15 * float(np.sum((m / .5)**2)); d = {}
@@ -25,12 +28,16 @@ def evaluate(u, m, tg, seeds, tmax):
 def fit(h):
     ref = h["rec"]["fit", "OFF"]; tg = {s: target(h["rec"]["fit", s], ref) for s in ("OFF", "ON") if ("fit", s) in h["rec"]}
     t0 = time.time(); m0 = (np.array([.25, .1, .1]) - MLO) / (MHI - MLO); D = len(NAMES); seed = sum(map(ord, h["id"]))
-    es = cma.CMAEvolutionStrategy(np.r_[np.full(D, .5), m0], .25, dict(bounds=[0, 1], popsize=POP, seed=seed, verbose=-9))
+    x0, sg = np.r_[np.full(D, .5), m0], .25
+    if WARM:
+        b = next(b for b in pickle.load(open(f"results/fit_{WARM}.pkl", "rb"))["fits"] if b["id"] == h["id"])
+        x0, sg = np.clip(np.r_[b["u"], (b["m"] - MLO) / (MHI - MLO)], .001, .999), .05
+    es = cma.CMAEvolutionStrategy(x0, sg, dict(bounds=[0, 1], popsize=POP, seed=seed, verbose=-9))
     tr = []; arch = []
     for g in range(G):                 # fresh network/noise seed every generation, shared within it
         X = es.ask(); f = [evaluate(x[:D], MLO + x[D:] * (MHI - MLO), tg, [seed * 1000 + g], 5500.)[0] for x in X]
         es.tell(X, f); arch += list(zip(f, X)); tr.append(min(f))
-    top = [x for _, x in sorted(arch, key=lambda a: a[0])[:5]] + [np.clip(es.mean, 0, 1)]
+    top = [x for _, x in sorted(arch, key=lambda a: a[0])[:5]] + [np.clip(es.mean, 0, 1)] + ([x0] if WARM else [])
     best = None
     for x in top:
         m = MLO + x[D:] * (MHI - MLO); L, d = evaluate(x[:D], m, tg, range(10_000, 10_004), 8500.)

@@ -29,17 +29,23 @@ static double gauss(R*r){ if(r->has){r->has=0;return r->z;} double a=sqrt(-2*log
 #define SG(x) (1.0/(1.0+vexp(x)))
 /* v0[4*N]: initial thal, STN, GPe, GPi voltage; r[N]: GPe heterogeneity; Istim,dbs length T.
  * out_* length T/dec: population means averaged over blocks of dec steps (out_syn: sampled).
- * full: optional T*4*N voltages. */
+ * full: optional T*4*N voltages.
+ * state: optional buffer of BGT_NSTATE doubles; state[0]!=0 on entry resumes from it; it is always updated on
+ * exit, and in this mode exactly T steps are taken (chunked runs reproduce one long run). */
+#define NARR 27
+#define BGT_NSTATE (5+NARR*N)
 int bgt_run(const P*p,int T,double dt,const double*v0,const double*r,const double*Istim,const double*dbs,
-            uint64_t seed,int dec,float*out_gi,float*out_sn,float*out_ge,float*out_syn,float*spk,double*full){
+            uint64_t seed,int dec,float*out_gi,float*out_sn,float*out_ge,float*out_syn,float*spk,double*full,double*state){
   double V1[N],V2[N],V3[N],V4[N],S2[N]={0},S3[N]={0},S4[N]={0},Z2[N]={0},Z4[N]={0},CA2[N]={0},CA3[N]={0},CA4[N]={0};
   double N2[N],N3[N],N4[N],H1[N],H2[N],H3[N],H4[N],R1[N],R2[N],R3[N],R4[N],C2[N],ou[N]={0},ouS=0;
   memcpy(V1,v0,sizeof V1);memcpy(V2,v0+N,sizeof V1);memcpy(V3,v0+2*N,sizeof V1);memcpy(V4,v0+3*N,sizeof V1);
   F(k){N2[k]=SG(-(V2[k]+32)/8);N3[k]=SG(-(V3[k]+50)/14);N4[k]=SG(-(V4[k]+50)/14);
     H1[k]=SG((V1[k]+41)/4);H2[k]=SG((V2[k]+39)/3.1);H3[k]=SG((V3[k]+58)/12);H4[k]=SG((V4[k]+58)/12);
     R1[k]=SG((V1[k]+84)/4);R2[k]=SG((V2[k]+67)/2);R3[k]=SG((V3[k]+70)/2);R4[k]=SG((V4[k]+70)/2);C2[k]=SG(-(V2[k]+20)/8);}
+  double*arr[NARR]={V1,V2,V3,V4,S2,S3,S4,Z2,Z4,CA2,CA3,CA4,N2,N3,N4,H1,H2,H3,H4,R1,R2,R3,R4,C2,ou,0,0};
   const double kb=1/(1+exp(4.0)),up2=0.43/(5*exp(-1.0))/dt,up4=0.3/(5*exp(-1.0))/dt;
-  R g={seed,0,0}; int nd=10; double ea=exp(-dt*nd/p->noise_tau),eb=p->noise_sd*sqrt(1-ea*ea);
+  R g={seed,0,0}; int64_t t0=0;
+  if(state&&state[0]!=0){for(int a=0;a<25;a++)memcpy(arr[a],state+5+a*N,sizeof V1);ouS=state[1];memcpy(&g.s,state+2,8);t0=(int64_t)state[3];} int nd=10; double ea=exp(-dt*nd/p->noise_tau),eb=p->noise_sd*sqrt(1-ea*ea);
   double sh=sqrt(p->shared),ind=sqrt(1-p->shared); int o=0; double acc[4]={0};
   memset(spk,0,4*sizeof(float));
   for(int i=0;i<T;i++){
@@ -48,12 +54,12 @@ int bgt_run(const P*p,int T,double dt,const double*v0,const double*r,const doubl
       acc[0]+=a;acc[1]+=b;acc[2]+=c; if(i%dec==0)acc[3]=d;
       if(i%dec==dec-1||i==T-1){double q=1.0/(N*(i%dec+1));out_gi[o]=acc[0]*q;out_sn[o]=acc[1]*q;out_ge[o]=acc[2]*q;out_syn[o]=acc[3]/N;o++;memset(acc,0,sizeof acc);}}
     if(full){double*f=full+(size_t)i*4*N;memcpy(f,V1,sizeof V1);memcpy(f+N,V2,sizeof V1);memcpy(f+2*N,V3,sizeof V1);memcpy(f+3*N,V4,sizeof V1);}
-    if(i==T-1)break;
+    if(!state&&i==T-1)break;
     if(!(V2[0]==V2[0])||fabs(V4[0])>1e4)return 1;
-    if(p->noise_sd>0&&i%nd==0){ouS=ouS*ea+eb*gauss(&g);for(int k=0;k<N;k++)ou[k]=ou[k]*ea+eb*gauss(&g);}
+    if(p->noise_sd>0&&(i+t0)%nd==0){g.has=0;ouS=ouS*ea+eb*gauss(&g);for(int k=0;k<N;k++)ou[k]=ou[k]*ea+eb*gauss(&g);}
     double S21[N],S31[N],S32[N];
     for(int k=0;k<N;k++){S21[k]=S2[(k+N-1)%N];S31[k]=S3[(k+1)%N];S32[k]=S3[(k+N-2)%N];}
-    double W1[N],W2[N],W3[N],W4[N]; const double Is=Istim[i+1],Id=dbs[i];
+    double W1[N],W2[N],W3[N],W4[N]; const double Is=Istim[state?i:i+1],Id=dbs[i];
     F(k){ /* thalamus */
       double V=V1[k],m=SG(-(V+37)/7),h=SG((V+41)/4),pp=SG(-(V+60)/6.2),rr=SG((V+84)/4);
       double th=1/(0.128*vexp(-(V+46)/18)+4*SG(-(V+23)/5)),tr=0.15*(28+vexp(-(V+25)/10.5));
@@ -87,4 +93,5 @@ int bgt_run(const P*p,int T,double dt,const double*v0,const double*r,const doubl
       if(V3[k]<-10&&W3[k]>-10)spk[2]++; if(V1[k]<-10&&W1[k]>-10)spk[0]++;}
     memcpy(V1,W1,sizeof V1);memcpy(V2,W2,sizeof V1);memcpy(V3,W3,sizeof V1);memcpy(V4,W4,sizeof V1);
   }
+  if(state){state[0]=1;state[1]=ouS;memcpy(state+2,&g.s,8);state[3]=(double)(t0+T);for(int a=0;a<25;a++)memcpy(state+5+a*N,arr[a],sizeof V1);}
   return 0;}

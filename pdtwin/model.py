@@ -51,10 +51,38 @@ def run(params, tmax=1000.0, seed=0, dbs=None, freq=0, amp=0, dec=100, v0=None, 
     dp = C.POINTER(C.c_double); fp = C.POINTER(C.c_float); pt = lambda z: z.ctypes.data_as(dp)
     p = {**base_params(), **params}
     bad = _lib.bgt_run(C.byref(_P(*[p[f] for f in FIELDS])), T, C.c_double(DT), *[pt(z) for z in a], C.c_uint64(seed + 1), dec,
-                       *[o[k].ctypes.data_as(fp) for k in range(4)], spk.ctypes.data_as(fp), pt(V) if full else None)
+                       *[o[k].ctypes.data_as(fp) for k in range(4)], spk.ctypes.data_as(fp), pt(V) if full else None, None)
     return dict(ok=not bad, fs=1e5 / dec, vgi=o[0], vsn=o[1], vge=o[2], isyn=o[3], rate=spk / 10 / tmax * 1000, V=V)
 
 def p_beta(sig, fs=1e5, band=(13, 35)):
     """calculate_pb_new() of the BGT repository: sum of |FFT| over the band (positive freqs)."""
     f = np.fft.rfftfreq(len(sig), 1 / fs); k = (f >= band[0]) & (f <= band[1])
     return float(np.abs(np.fft.rfft(sig))[k].sum())
+
+NSTATE = 5 + 27 * 10
+class Stepper:
+    """Resumable simulation: advance in chunks, changing parameters and stimulation between chunks."""
+    def __init__(self, seed=0, dec=100):
+        rng = np.random.default_rng(seed); self.v0 = -62 + 5 * rng.standard_normal(40); self.r = 2 * rng.standard_normal(10)
+        self.seed, self.dec, self.rng, self.state, self.t = seed, dec, rng, np.zeros(NSTATE), 0
+        self._ist = np.zeros(0); self.phase = 0          # steps until the next DBS pulse
+    def step(self, params, ms, freq=0, amp=0, width_ms=0.3, dbs=None):
+        """Advance `ms`; returns mean GPi, STN, GPe voltage at 100/dec kHz and spike counts per nucleus.
+        The pulse train stays periodic across chunks when freq is unchanged. dbs: custom waveform instead."""
+        n = int(round(ms / DT)); M = (n + self.dec - 1) // self.dec
+        while len(self._ist) < n + 1: self._ist = np.concatenate([self._ist, smc_train(int(2e5), self.rng)])
+        if dbs is None:
+            dbs = getattr(self, "_tail", np.zeros(0))[:n]; dbs = np.pad(dbs, (0, n - len(dbs)))
+            if amp and freq:
+                w = round(width_ms / DT); p = np.full(w, float(amp)); p[round(w / 2):] = -amp; per = round(1000 / freq / DT)
+                self.phase = min(self.phase, per); b = np.pad(dbs, (0, w)); j = self.phase
+                while j < n: b[j:j + w] = p; j += per
+                self.phase = j - n; dbs, self._tail = b[:n], b[n:]
+            else: self.phase = max(0, self.phase - n); self._tail = np.zeros(0)
+        o = np.empty((4, M), np.float32); spk = np.empty(4, np.float32); dp, fp = C.POINTER(C.c_double), C.POINTER(C.c_float)
+        q = {**base_params(), **params}; a = [np.ascontiguousarray(z, float) for z in (self.v0, self.r, self._ist[:n + 1], dbs)]; self._ist = self._ist[n:]
+        bad = _lib.bgt_run(C.byref(_P(*[q[f] for f in FIELDS])), n, C.c_double(DT), *[z.ctypes.data_as(dp) for z in a], C.c_uint64(self.seed + 1), self.dec,
+                           *[o[k].ctypes.data_as(fp) for k in range(4)], spk.ctypes.data_as(fp), None, self.state.ctypes.data_as(dp))
+        if bad: raise FloatingPointError("simulation diverged")
+        self.t += ms; self.last_dbs = a[3]
+        return dict(vgi=o[0], vsn=o[1], vge=o[2], spikes=spk)
