@@ -1,0 +1,154 @@
+"""Digital twin of one patient: ONE brain (circuit + wiring + electrode), many modes, drift over time, DBS.
+
+    b = Brain.load("patient.json"); s = b.session(seed=1)
+    s.step(1000, mode="off_rest")                                    # 1 s of rest, OFF medication
+    s.step(1000, mode="off_rest", freq=130, amp=1000)                # DBS on, same brain
+    s.step(1000, mode={"on_rest": .5})                               # half-way to the ON state
+    s.step(1000, mode={"on_rest": 1, "off_move": 1})                 # shifts add: moving, ON medication
+A mode is a small shift of the circuit parameters away from the reference mode; wiring and electrode never change.
+"""
+import json, pickle
+from pathlib import Path
+import numpy as np
+from .model import Stepper, run, stim_gains
+from .twin import NAMES, to_params, summarize, loss_terms, smooth, K_HEALTHY
+from .patient import NW, BETA, FREQ
+SPREAD = .7; DBS_FREQ, DBS_AMP, POP_RATIO = 130, 1000, .88        # clinical DBS in model units; population p_beta(DBS)/p_beta(none)
+CHUNK = 250                                                        # ms between updates of the slow state
+
+# ------------------------------------------------------------------ targets
+def dynamics(pbw):
+    """Split window-to-window variance of log p_beta into a slow AR(1) state (sd, rho per 0.95 s) and fast noise."""
+    p = np.log(np.asarray(pbw)[::2]); p = p - p.mean(); v = p.var()
+    if len(p) < 30: return dict(sd=0., rho=.5, fast=float(np.sqrt(v)))
+    c1, c2 = (p[1:] * p[:-1]).mean(), (p[2:] * p[:-2]).mean()
+    if c1 <= 0: return dict(sd=0., rho=.5, fast=float(np.sqrt(v)))
+    rho = float(np.clip(c2 / c1, .3, .95)); s2 = min(c1 / rho, .8 * v); return dict(sd=float(np.sqrt(s2)), rho=rho, fast=float(np.sqrt(v - s2)))
+def make_target(A, ap_off, ap_exp):
+    """|FFT| windows of the patient -> spectrum in model units, whitened by the reference 1/f background."""
+    A = np.asarray(A) / background(ap_off, ap_exp) * K_HEALTHY / BETA.sum(); pb = A[:, BETA].sum(1); d = dynamics(pb)
+    return dict(S=A.mean(0), pb=float(pb.mean()), cv=max(d["fast"], .06), pbw=pb, dyn=d)
+def background(off, ex): return np.sqrt(np.pi / 4 * 10**off * np.maximum(FREQ, 1)**(-ex) * 1000 * NW / 2) * 100
+
+# ------------------------------------------------------------------ fitting
+def _sim(a):
+    u, r, g, seed, T, freq, amp = a; o = run(to_params(u), tmax=T, seed=seed, r=r, freq=freq, amp=amp, stim_gain=g)
+    if not o["ok"]: return None
+    z = summarize(o); return z["S"][:70], z["pb"], z["cv"], o["rate"]
+def _avg(R):
+    if any(x is None for x in R): return None
+    return [np.mean([x[j] for x in R], 0) for j in range(4)]
+COV = np.array([.1, .2, .35, .5, .7, 1.]); XG = np.array([-.6, -.35, -.15, 0, .15, .35, .6])
+
+def fit_brain(targets, em, pmap, dbs=(), rounds=3, wiring_seed=0, seed=0, log=lambda *a: None):
+    """targets: {mode: target}, first = reference.  dbs: [dict(mode, ratio, freq, amp)] measured p_beta(DBS)/p_beta(no DBS).
+    pmap: parallel map.  Returns the twin as a JSON-ready dict."""
+    from . import modefit as M
+    names = list(targets); n = len(names); assert n <= M.MAXM, f"at most {M.MAXM} modes"
+    T = np.zeros((M.MAXM, M.NB + 1)); w = np.zeros(M.MAXM); w[:n] = 1
+    for i, k in enumerate(names): T[i] = np.r_[np.log(smooth(targets[k]["S"])), targets[k]["cv"]]
+    T[n:] = T[0]; rng = np.random.default_rng(seed); r = 2 * np.random.default_rng(1000 + wiring_seed).standard_normal(10); C = []
+    def score(cs, ns, s0):
+        R = pmap(_sim, [(c["um"][i], r, None, s0 + s, 5500., 0, 0) for c in cs for i in range(n) for s in range(ns)])
+        for j, c in enumerate(cs):
+            Z = [_avg(R[(j * n + i) * ns:(j * n + i + 1) * ns]) for i in range(n)]
+            if any(z is None for z in Z): c["L"] = 1e9; continue
+            c["pb"] = np.array([z[1] for z in Z]); d = c["um"] - c["um"][0]
+            c["L"] = float(sum(loss_terms(dict(S=z[0], pb=z[1], cv=z[2]), z[3], targets[k]).sum() for z, k in zip(Z, names)) + .2 * (d**2).sum() / .01)
+        return sorted(cs, key=lambda c: c["L"])
+    for rd in range(rounds):
+        st = rng.uniform(.05, .95, (24, M.D))
+        if C: st[:8] = np.clip(np.array([c["um"][0] for c in C[:4] for _ in range(2)]) + rng.normal(0, .05, (8, M.D)), .01, .99)
+        u, d, _ = M.propose_j(em, T, w, st, lam=.2, seed=seed * 10 + rd); u, d = np.array(u, float), np.array(d, float); new = []
+        for k in range(len(u)):
+            if len(new) < 6 and all(np.abs(u[k] - c["um"][0]).max() > .08 for c in new): new.append(dict(um=np.clip(u[k] + d[k, :n], 0, 1)))
+        C = sorted(C + score(new, 2, 100 * rd + 1), key=lambda c: c["L"]); log(f"  round {rd}: best loss {C[0]['L'] / n:.1f} per mode")
+    C = [c for c in C if c["L"] < 1e8]
+    if not C: raise RuntimeError("no stable circuit found")
+    C = score(C[:8], 4, 901)
+    # ---- electrode: how many STN cells DBS reaches; measured DBS also selects among circuits that fit equally well
+    meas = [{**dict(freq=DBS_FREQ, amp=DBS_AMP, sig=.05), **x} for x in dbs] or [dict(mode=names[0], ratio=POP_RATIO, freq=DBS_FREQ, amp=DBS_AMP, sig=.15)]
+    G = [stim_gains(c, SPREAD, 0) for c in COV]; ns = 4
+    J = [(c["um"][names.index(x["mode"])], r, g, 901 + s, 5500., x["freq"], x["amp"]) for c in C for x in meas for g in G for s in range(ns)]
+    R = np.array([np.nan if z is None else z[1] for z in pmap(_sim, J)]).reshape(len(C), len(meas), len(COV), ns).mean(-1); xs = np.linspace(0, 1, 101)
+    for j, c in enumerate(C):
+        E = 0
+        for q, x in enumerate(meas): E = E + ((np.interp(xs, np.r_[0, COV], np.r_[0, np.log(R[j, q] / c["pb"][names.index(x["mode"])])]) - np.log(x["ratio"])) / x["sig"])**2
+        E = np.nan_to_num(E, nan=1e9); k = int(np.argmin(E)); c["cov"], c["Ld"] = float(xs[k]), float(E[k])
+    b = min(C, key=lambda c: c["L"] + 2 * c["Ld"]); log(f"  circuit chosen: loss {b['L'] / n:.1f} per mode, DBS misfit {b['Ld']:.2f}, coverage {b['cov']:.2f}")
+    # ---- beta axis of every mode: trims p_beta exactly and carries the slow dynamics
+    ax = [np.array(M.axis(em, M.jnp.array(b["um"][i], M.jnp.float32)), float) for i in range(n)]
+    ax = [a * min(1, .5 / max(np.abs(a).max() * .6, 1e-9)) for a in ax]
+    R = np.array([np.nan if z is None else z[1] for z in pmap(_sim, [(np.clip(b["um"][i] + x * ax[i], 0, 1), r, None, 2000 + s, 5500., 0, 0) for i in range(n) for x in XG for s in range(5)])]).reshape(n, len(XG), 5).mean(-1)
+    X = np.linspace(-.6, .6, 61); md = {}
+    for i, k in enumerate(names):
+        ok = np.isfinite(R[i]); y = np.maximum.accumulate(np.polyval(np.polyfit(XG[ok], np.log(R[i][ok]), 3), X)); y = y + 1e-6 * np.arange(61)
+        x0 = float(np.interp(np.log(targets[k]["pb"]), y, X)); t = targets[k]
+        md[k] = dict(u=np.clip(b["um"][i] + x0 * ax[i], 0, 1), axis=ax[i].tolist(), curve_x=(X - x0).round(4).tolist(), curve_logpb=y.round(5).tolist(), dyn=t.get("dyn", dict(sd=0., rho=.5)), p_beta=t["pb"])
+    u0 = md[names[0]]["u"]
+    for k in names: md[k]["shift"] = (md[k].pop("u") - u0).tolist()
+    return dict(version=2, reference=names[0], u=u0.tolist(), param_names=NAMES, wiring=r.tolist(), modes=md, loss_per_mode=b["L"] / n,
+                electrode=dict(coverage=b["cov"], spread=SPREAD, position=0, source="patient DBS recording" if dbs else "population median (no DBS recording given)"), k_healthy=K_HEALTHY)
+
+# ------------------------------------------------------------------ simulation
+class Brain:
+    def __init__(self, d):
+        self.d = d; self.u, self.modes = np.array(d["u"]), d["modes"]; e = d["electrode"]; self.gain = stim_gains(e["coverage"], e["spread"], e["position"])
+    @classmethod
+    def load(cls, path):
+        d = json.load(open(path))
+        if d.get("version") != 2: raise ValueError(f"{path} is not a version-2 twin (made by make_twin.py)")
+        return cls(d)
+    def save(self, path): json.dump(self.d, open(path, "w"), indent=1)
+    def weights(self, mode):
+        w = {mode: 1.} if isinstance(mode, str) else dict(mode or {self.d["reference"]: 1.})
+        for k in w:
+            if k not in self.modes: raise KeyError(f"unknown mode {k!r}; this twin has {list(self.modes)}")
+        return w
+    def params(self, mode=None, x=0.):
+        """Circuit parameters in a mode (name, or {name: weight}: shifts are scaled and added); x = slow beta state (log units)."""
+        w = self.weights(mode); u = self.u + sum(v * np.array(self.modes[k]["shift"]) for k, v in w.items())
+        return to_params(u + x * np.array(self.modes[max(w, key=lambda k: abs(w[k]))]["axis"]))
+    def session(self, seed=0, drift=True): return Session(self, seed, drift)
+    def state_for(self, mode, p_beta):
+        """Slow state that gives this p_beta in this mode (inverse of the calibrated curve; clipped to its range)."""
+        m = self.modes[mode]; return np.interp(np.log(p_beta), m["curve_logpb"], m["curve_x"])
+    def simulate(self, schedule, seed=0, drift=True, p_beta_course=None):
+        """schedule: list of dicts/tuples (seconds, mode, freq, amp).  p_beta_course: (times s, p_beta) to replay a recorded time course."""
+        s = self.session(seed, drift); out = []; t = 0.
+        for q in schedule:
+            q = dict(zip(("seconds", "mode", "freq", "amp"), q)) if not isinstance(q, dict) else q
+            for _ in range(int(round(q["seconds"]))):
+                x = None
+                if p_beta_course is not None: x = [float(self.state_for(max(self.weights(q["mode"]), key=self.weights(q["mode"]).get), np.interp(t + (j + .5) * CHUNK / 1000, *p_beta_course))) for j in range(1000 // CHUNK)]
+                o = s.step(1000, q["mode"], q.get("freq", 0) or 0, q.get("amp", 0) or 0, x=x); o.update(t=t, mode=q["mode"], freq=q.get("freq", 0), amp=q.get("amp", 0)); out.append(o); t += 1
+        return dict(t=np.array([o["t"] for o in out]), p_beta=np.array([o["p_beta"] for o in out]), p_beta_rel=np.array([o["p_beta_rel"] for o in out]), mode=[o["mode"] for o in out],
+                    freq=np.array([o["freq"] for o in out]), amp=np.array([o["amp"] for o in out]), x=np.array([o["x"] for o in out]), rates_hz=[o["rates_hz"] for o in out],
+                    vgi=np.concatenate([o["vgi"] for o in out]), vsn=np.concatenate([o["vsn"] for o in out]), vge=np.concatenate([o["vge"] for o in out]))
+    def lfp(self, vgi):
+        """Beta-band (13-35 Hz) signal in the patient's own units (1 kHz), as if recorded from the fitted contact pair."""
+        from scipy.signal import firwin2, fftconvolve
+        a = self.d["aperiodic"]; W = background(a["offset"], a["exponent"]) / (K_HEALTHY / BETA.sum()); f = np.r_[0, 11, 13, np.arange(14, 35), 35, 37, 500]
+        g = np.where((f >= 13) & (f <= 35), np.interp(f, FREQ, W), 0); v = np.asarray(vgi, float); return fftconvolve(v - v.mean(), firwin2(1501, f, g, fs=1000), "same")
+
+class Session:
+    """One continuous run of the brain.  drift: let the slow beta state fluctuate as it did in the patient."""
+    def __init__(self, brain, seed=0, drift=True, burn_ms=1000):
+        self.b, self.drift, self.rng = brain, drift, np.random.default_rng(50_000 + seed); self.z = self.rng.standard_normal()
+        self.sim = Stepper(seed, stim_gain=brain.gain, r=brain.d["wiring"]); self.sim.step(brain.params(), burn_ms)
+    def step(self, ms=1000, mode=None, freq=0., amp=0., x=None):
+        """Advance ms.  x: impose the slow state (scalar or one value per 250 ms) instead of drifting.  p_beta: last 0.95 s."""
+        w = self.b.weights(mode); D = self.b.modes[max(w, key=lambda k: abs(w[k]))]["dyn"]; k = max(1, int(round(ms / CHUNK))); O, xs = [], []
+        for j in range(k):
+            rho = D["rho"]**(ms / k / NW); self.z = rho * self.z + np.sqrt(1 - rho**2) * self.rng.standard_normal()
+            xx = (np.atleast_1d(x)[min(j, np.size(x) - 1)] if x is not None else (D["sd"] * self.z - D["sd"]**2 / 2 if self.drift else 0.)); xs.append(xx)
+            o = self.sim.step(self.b.params(w, xx), ms / k, freq, amp); o["dbs2"] = float(np.mean(self.sim.last_dbs**2)); O.append(o)
+        out = {q: np.concatenate([o[q] for o in O]) for q in ("vgi", "vsn", "vge")}; sp = sum(o["spikes"].astype(float) for o in O)
+        out.update(x=float(np.mean(xs)), i_rms=float(np.sqrt(np.mean([o["dbs2"] for o in O]))), rates_hz=dict(zip(("TH", "STN", "GPe", "GPi"), (sp / 10 / ms * 1000).tolist())), p_beta=np.nan, p_beta_rel=np.nan)
+        if len(out["vgi"]) >= NW:
+            v = out["vgi"][-NW:].astype(float); out["p_beta"] = float(np.abs(np.fft.rfft(v - v.mean()))[BETA].sum() * 100); out["p_beta_rel"] = out["p_beta"] / K_HEALTHY
+        return out
+
+def load_emulator():
+    import jax, jax.numpy as jnp
+    return jax.tree.map(jnp.array, pickle.load(open(Path(__file__).resolve().parents[1] / "results/emulator.pkl", "rb")))

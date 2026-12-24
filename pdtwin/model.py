@@ -69,9 +69,9 @@ def stim_gains(coverage=1.0, spread=0.0, seed=0):
 
 class Stepper:
     """Resumable simulation: advance in chunks, changing parameters and stimulation between chunks."""
-    def __init__(self, seed=0, dec=100, stim_gain=None):
+    def __init__(self, seed=0, dec=100, stim_gain=None, r=None):
         self.sg = np.ascontiguousarray(np.ones(10) if stim_gain is None else stim_gain, dtype=float)
-        rng = np.random.default_rng(seed); self.v0 = -62 + 5 * rng.standard_normal(40); self.r = 2 * rng.standard_normal(10)
+        rng = np.random.default_rng(seed); self.v0 = -62 + 5 * rng.standard_normal(40); self.r = 2 * rng.standard_normal(10) if r is None else np.asarray(r, float)
         self.seed, self.dec, self.rng, self.state, self.t = seed, dec, rng, np.zeros(NSTATE), 0
         self._ist = np.zeros(0); self.phase = 0          # steps until the next DBS pulse
     def step(self, params, ms, freq=0, amp=0, width_ms=0.3, dbs=None):

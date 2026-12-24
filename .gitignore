@@ -5,3 +5,4 @@ data/patients.pkl
 results/bank_*.npz
 results/scan.npz
 *.log
+data/
