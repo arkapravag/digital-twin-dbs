@@ -1,0 +1,7 @@
+__pycache__/
+*.so
+data/raw_lfp/
+data/patients.pkl
+results/bank_*.npz
+results/scan.npz
+*.log
