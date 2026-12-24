@@ -13,17 +13,22 @@ from .patient import NW, FREQ, BETA
 COVERAGE, SPREAD = 0.25, 0.7      # population values calibrated on real OFF/DBS pairs (scripts/13_calibrate_dbs.py)
 CAL_FREQ, CAL_AMP = 130, 1000    # model amplitude taken to represent clinical DBS; response is near its plateau there
 
-def _ratio(a):
-    p, g, seed = a; pb = []
-    for amp in (0, CAL_AMP):
-        o = run(p, tmax=5500, seed=seed, freq=CAL_FREQ, amp=amp, stim_gain=g); pb.append(summarize(o)["pb"])
-    return pb
-def calibrate_coverage(params, ratio, position=0, spread=SPREAD, seeds=range(4000, 4004), map=map):
-    """Coverage whose simulated p_beta(DBS)/p_beta(no DBS) is closest to a patient's measured `ratio`."""
-    C = [.05, .1, .15, .2, .25, .3, .4, .5, .6, .7, .85, 1.]; n = len(seeds)
-    R = np.array(list(map(_ratio, [(params, stim_gains(c, spread, position), s) for c in C for s in seeds]))).reshape(len(C), n, 2).mean(1)
-    r = R[:, 1] / R[:, 0]; q = np.polyval(np.polyfit(C, np.log(r), 2), C); k = int(np.argmin(abs(q - np.log(ratio))))   # smooth over seed noise
-    return C[k], float(np.exp(q[k]))
+def _pb(a):
+    p, g, seed, amp = a; return summarize(run(p, tmax=5500, seed=seed, freq=CAL_FREQ, amp=amp, stim_gain=g))["pb"]
+def calibrate_coverage(params, ratio, position=0, spread=SPREAD, seeds=range(4000, 4010), map=map):
+    """Coverage whose simulated p_beta(DBS)/p_beta(no DBS) is closest to a patient's measured `ratio`.
+    Returns (coverage, ratio re-measured on independent seeds, curve)."""
+    C = np.array([.1, .2, .3, .4, .5, .6, .7, .8, .9, 1.]); n = len(seeds)
+    P = np.array(list(map(_pb, [(params, None, s, 0) for s in seeds] + [(params, stim_gains(c, spread, position), s, CAL_AMP) for c in C for s in seeds])))
+    base = P[:n].mean(); r = np.r_[1., P[n:].reshape(len(C), n).mean(1) / base]; C = np.r_[0., C]; x = np.linspace(.05, 1, 96)
+    sim = lambda c, S: np.mean(list(map(_pb, [(params, stim_gains(c, spread, position), s, CAL_AMP) for s in S])))
+    for _ in range(2):                                   # refine where the curve is steep
+        c = x[np.argmin(abs(np.log(np.interp(x, C, r) / ratio)))]
+        if np.min(abs(C - c)) < .01: break
+        o = np.argsort(np.r_[C, c]); r = np.r_[r, sim(c, seeds) / base][o]; C = np.r_[C, c][o]
+    c = round(float(x[np.argmin(abs(np.log(np.interp(x, C, r) / ratio)))]), 2); S = range(9000, 9000 + n)
+    got = sim(c, S) / np.mean(list(map(_pb, [(params, None, s, 0) for s in S])))      # independent seeds
+    return c, float(got), dict(coverage=C.round(2).tolist(), ratio=r.round(3).tolist())
 
 class TwinPatient:
     def __init__(self, params, med_effect=None, seed=0, burn_ms=500, coverage=COVERAGE, spread=SPREAD, position=0):

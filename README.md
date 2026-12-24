@@ -86,7 +86,9 @@ gives every STN cell the same current, so all lock to the pulses at once and p_b
 
 - Coverage chosen on half of the patients gives the group median of the other half within 0.05-0.07.
 - **A patient's DBS response cannot be predicted from the OFF recording alone** (no better than guessing the average). Give the tool one
-  measured value (`--dbs-ratio`) and it can: error 7.1 % vs 11.6 % for the average, r = 0.80 with fresh seeds.
+  measured value (`--dbs-ratio`) and it can: error 7.1 % vs 11.6 % for the average, r = 0.80 with fresh seeds
+  (`14_check_dbs.py`). The tool's own finer search missed by 0-17 % in five spot checks: some twins respond steeply and differ between
+  random network realisations. It prints the ratio re-measured on independent seeds and warns above 10 %.
 - `TwinPatient(..., coverage=1, spread=0)` restores the original coupling.
 
 ## Limits - read before using the twins

@@ -76,7 +76,7 @@ def main():
              rates_hz=dict(zip(("TH", "STN", "GPe", "GPi"), b["res"][s]["rate"].astype(float).round(1).tolist()))) for s in tg}, loss=b["L"])
     if a.dbs_ratio is not None:
         from pdtwin.closedloop import calibrate_coverage
-        out["dbs_coverage"], got = calibrate_coverage(b["p"], a.dbs_ratio, map=pool.map); print(f"DBS: target ratio {a.dbs_ratio:.2f}, twin {got:.2f} at coverage {out['dbs_coverage']}")
+        out["dbs_coverage"], got, out["dbs_curve"] = calibrate_coverage(b["p"], a.dbs_ratio, map=pool.map); print(f"DBS: target ratio {a.dbs_ratio:.2f}, twin {got:.2f} at coverage {out['dbs_coverage']}")
         if abs(np.log(got / a.dbs_ratio)) > .1: print("WARNING: this DBS response could not be matched")
     json.dump(out, open(a.out, "w"), indent=1); print(json.dumps(out["fit"], indent=1)); pool.close()
     if any(abs(v["error_pct"]) > 15 for v in out["fit"].values()): print("WARNING: p_beta error above 15 % - treat this twin with caution")
