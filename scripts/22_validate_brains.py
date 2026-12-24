@@ -6,7 +6,7 @@ import sys, pickle, time, glob; from pathlib import Path; sys.path.insert(0, "."
 from multiprocessing import get_context
 import numpy as np
 from pdtwin.brain import *
-OUT = Path("results/brains"); ND = 5
+OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "results/brains"); ND = 5
 def play(a):
     d, sch, seed, drift, course = a; o = Brain(d).simulate(sch, seed=seed, drift=drift, p_beta_course=course); n = len(o["p_beta"])
     A = [np.abs(np.fft.rfft(w - w.mean()))[:70] * 100 for w in o["vgi"].astype(float).reshape(n, -1)[:, -NW:]]; return o["p_beta"], np.mean(A, 0)

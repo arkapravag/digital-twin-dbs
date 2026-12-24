@@ -90,6 +90,42 @@ def fit_brain(targets, em, pmap, dbs=(), rounds=3, wiring_seed=0, seed=0, log=la
     return dict(version=2, reference=names[0], u=u0.tolist(), param_names=NAMES, wiring=r.tolist(), modes=md, loss_per_mode=b["L"] / n,
                 electrode=dict(coverage=b["cov"], spread=SPREAD, position=0, source="patient DBS recording" if dbs else "population median (no DBS recording given)"), k_healthy=K_HEALTHY)
 
+# ------------------------------------------------------------------ refinement (needs only the twin, so it can also be run on a saved one)
+def _play_pb(a):
+    d, mode, seed, sec = a; return float(Brain(d).simulate([(sec, mode)], seed=seed)["p_beta"].mean())
+def trim(d, pmap, iters=2, seeds=8, sec=30, seed0=5000):
+    """Remove the remaining p_beta bias of every mode as measured in the simulation the user will run (continuous, drifting)."""
+    d = json.loads(json.dumps(d)); names = list(d["modes"])
+    for it in range(iters):
+        R = np.array(pmap(_play_pb, [(d, k, seed0 + 100 * it + s, sec) for k in names for s in range(seeds)])).reshape(len(names), seeds).mean(1); U = {}
+        for k, pb in zip(names, R):
+            m = d["modes"][k]; X, y = np.array(m["curve_x"]), np.array(m["curve_logpb"]); y0 = np.interp(0, X, y)
+            dx = float(np.clip(np.interp(y0 - np.log(pb / m["p_beta"]), y, X), -.15, .15))
+            U[k] = np.clip(np.array(d["u"]) + m["shift"] + dx * np.array(m["axis"]), 0, 1); m["curve_x"] = (X - dx).round(4).tolist()
+            m["curve_logpb"] = (y + np.log(pb) - y0).round(5).tolist()         # the old operating point really gives pb
+        u0 = U[d["reference"]]; d["u"] = u0.tolist()
+        for k in names: d["modes"][k]["shift"] = (U[k] - u0).tolist()
+    return d
+def change(S1, S0): return np.log(smooth(np.asarray(S1)[:70]) / smooth(np.asarray(S0)[:70]))
+def fit_electrode(d, dbs, pmap, positions=8, keep=6, seed0=7000):
+    """Which STN cells DBS reaches (position) and how many (coverage), from the measured change of the whole beta spectrum.
+    dbs: [dict(mode, ratio, freq, amp, S, S0)], S/S0 = patient's mean spectra with/without DBS in that mode."""
+    dbs = [{**dict(freq=DBS_FREQ, amp=DBS_AMP), **x} for x in dbs]; d = json.loads(json.dumps(d)); r = np.array(d["wiring"]); us = [np.array(d["u"]) + d["modes"][x["mode"]]["shift"] for x in dbs]
+    def score(E, seeds):
+        base = pmap(_sim, [(u, r, None, s, 5500., 0, 0) for u in us for s in seeds]); R = pmap(_sim, [(u, r, stim_gains(c, SPREAD, p), s, 5500., x["freq"], x["amp"]) for p, c in E for u, x in zip(us, dbs) for s in seeds]); n = len(seeds); L = []
+        for i in range(len(E)):
+            l = 0
+            for q, x in enumerate(dbs):
+                a, b = _avg(R[(i * len(dbs) + q) * n:][:n]), _avg(base[q * n:][:n])
+                if a is None or b is None: l = 1e9; break
+                e = change(a[0], b[0]) - change(x["S"], x["S0"]); l += (np.log(a[1] / b[1] / x["ratio"]) / .05)**2 + np.mean((e - e.mean())**2) / .15**2
+            L.append(l)
+        return np.array(L)
+    E = [(p, c) for p in range(positions) for c in (.1, .2, .3, .45, .6, .8, 1.)]; L = score(E, range(seed0, seed0 + 3)); F = []
+    for i in np.argsort(L)[:keep]: p, c = E[i]; F += [(p, round(max(.03, c + h), 3)) for h in (-.06, 0, .06) if c + h <= 1]
+    L = score(F, range(seed0 + 50, seed0 + 58)); p, c = F[int(np.argmin(L))]
+    d["electrode"].update(position=int(p), coverage=float(c), misfit=float(L.min()), source="patient DBS recording"); return d
+
 # ------------------------------------------------------------------ simulation
 class Brain:
     def __init__(self, d):
