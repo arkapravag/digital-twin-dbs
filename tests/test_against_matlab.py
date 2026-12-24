@@ -1,9 +1,11 @@
-"""Replay the MATLAB runs stored in the author's repositories and compare voltages."""
+"""Replay the MATLAB runs stored in the author's repositories and compare voltages.
+usage: test_against_matlab.py [folder holding clones of bgt-model-optimization and deep-brain-stimulation; default: next to this repo]"""
 import sys, time; sys.path.insert(0, str(__import__("pathlib").Path(__file__).parents[1]))
 import numpy as np, scipy.io as sio
 from pdtwin.model import *
-for f in ["/home/user/bgt-model-optimization/bgn_vars.mat",
-          "/home/user/deep-brain-stimulation/BGN/modulating_frequency_then_current_cmab/bgn_vars.mat"]:
+ROOT = sys.argv[1] if len(sys.argv) > 1 else str(__import__("pathlib").Path(__file__).resolve().parents[2])
+for f in [ROOT + "/bgt-model-optimization/bgn_vars.mat",
+          ROOT + "/deep-brain-stimulation/BGN/modulating_frequency_then_current_cmab/bgn_vars.mat"]:
     d = sio.loadmat(f); pd = d["pd"].item(); v0 = np.concatenate([d[k][:, 0] for k in ("v1", "v2", "v3", "v4")])
     t = time.time()
     o = run(base_params(pd), d["tmax"].item(), dbs=d["dbs"][0], v0=v0, r=d["r"][:, 0], Istim=d["Istim"][0], full=True, dec=1)
