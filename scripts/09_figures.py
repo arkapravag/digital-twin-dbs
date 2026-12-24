@@ -23,8 +23,9 @@ for a, i in zip(ax.ravel(), ids):
     a.set_title(i, fontsize=8); a.set_ylim(0)
 fig.supxlabel("Hz"); fig.supylabel("whitened |FFT| (model units / 1000)"); fig.suptitle("Beta spectra: patient (solid) and twin (dashed), OFF red, ON blue"); plt.tight_layout(); plt.savefig("figures/spectra.png"); plt.close()
 D = np.load("results/dbs_main.npz"); C = D["cond"]; G = D["gpi"]; r = G / G[:, :1]; k = [j for j in range(len(C)) if C[j][0] == 130]
-fig, ax = plt.subplots(figsize=(4.6, 3.3)); x = np.arange(len(k)); ax.plot(x, r[:-1, k].T, c="gray", lw=.5, alpha=.5); ax.plot(x, np.median(r[:-1, k], 0), c=TW, lw=2, label="twins, median"); ax.plot(x, r[-1, k], c="#d08c1d", lw=1.6, label="default model, pd = 1")
+fig, ax = plt.subplots(figsize=(4.6, 3.3)); x = np.arange(len(k)); ax.plot(x, r[:-1, k].T, c="gray", lw=.5, alpha=.5); ax.plot(x, np.median(r[:-1, k], 0), c=TW, lw=2, label="twins, original DBS"); ax.plot(x, r[-1, k], c="#d08c1d", lw=1.6, label="default model, pd = 1")
 q = np.load("results/real_dbs.npz")["DBS"]; ax.axhspan(*np.percentile(q, [25, 75]), color=ONC, alpha=.2, lw=0); ax.axhline(np.median(q), c=ONC, lw=1.4, label="real patients, clinical DBS")
+n = np.load("results/dbs_calibrated_response.npz"); lab = [int(C[j][1]) for j in k]; m = [i for i, c in enumerate(n["cond"]) if c[0] == 130]; ax.plot([lab.index(int(n["cond"][i][1])) for i in m], np.median(n["ratio"][:, m], 0), c="#2c8a4b", lw=2.2, marker="o", ms=3, label="twins, calibrated DBS")
 ax.set(xticks=x, ylabel="p_beta relative to no DBS", xlabel="DBS amplitude at 130 Hz (µA/cm²)"); ax.set_xticklabels([C[j][1] for j in k], rotation=45); ax.legend(frameon=False); plt.tight_layout(); plt.savefig("figures/dbs_response.png"); plt.close()
 R = dict(pickle.load(open("results/closedloop_main.pkl", "rb"))); i = "iDpl28-L" if "iDpl28-L" in R else list(R)[0]; fig, ax = plt.subplots(2, 1, figsize=(6, 3.6), sharex=True)
 for m, c in (("none", "#999999"), ("continuous", ONC), ("adaptive", OFFC)): ax[0].plot(R[i][m][0], c=c, label=m, lw=1.3); ax[1].plot(R[i][m][1], c=c, lw=1.3)

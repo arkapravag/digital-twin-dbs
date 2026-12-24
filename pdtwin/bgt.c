@@ -30,12 +30,13 @@ static double gauss(R*r){ if(r->has){r->has=0;return r->z;} double a=sqrt(-2*log
 /* v0[4*N]: initial thal, STN, GPe, GPi voltage; r[N]: GPe heterogeneity; Istim,dbs length T.
  * out_* length T/dec: population means averaged over blocks of dec steps (out_syn: sampled).
  * full: optional T*4*N voltages.
+ * sg[N]: per-cell multiplier of the DBS current in STN (all 1 = original model).
  * state: optional buffer of BGT_NSTATE doubles; state[0]!=0 on entry resumes from it; it is always updated on
  * exit, and in this mode exactly T steps are taken (chunked runs reproduce one long run). */
 #define NARR 27
 #define BGT_NSTATE (5+NARR*N)
 int bgt_run(const P*p,int T,double dt,const double*v0,const double*r,const double*Istim,const double*dbs,
-            uint64_t seed,int dec,float*out_gi,float*out_sn,float*out_ge,float*out_syn,float*spk,double*full,double*state){
+            uint64_t seed,int dec,float*out_gi,float*out_sn,float*out_ge,float*out_syn,float*spk,double*full,double*state,const double*sg){
   double V1[N],V2[N],V3[N],V4[N],S2[N]={0},S3[N]={0},S4[N]={0},Z2[N]={0},Z4[N]={0},CA2[N]={0},CA3[N]={0},CA4[N]={0};
   double N2[N],N3[N],N4[N],H1[N],H2[N],H3[N],H4[N],R1[N],R2[N],R3[N],R4[N],C2[N],ou[N]={0},ouS=0;
   memcpy(V1,v0,sizeof V1);memcpy(V2,v0+N,sizeof V1);memcpy(V3,v0+2*N,sizeof V1);memcpy(V4,v0+3*N,sizeof V1);
@@ -72,7 +73,7 @@ int bgt_run(const P*p,int T,double dt,const double*v0,const double*r,const doubl
       double n4=N2[k]*N2[k];n4*=n4;
       double It=p->gt_stn*a*a*a*b*b*(V-140),Ica=p->gca_stn*C2[k]*C2[k]*(V-140);
       double I=2.25*(V+60)+45*n4*(V+80)+37*m*m*m*H2[k]*(V-55)+It+Ica+p->gahp_stn*(V+80)*CA2[k]/(CA2[k]+15)+0.5*p->g_gesn*(V+85)*(S3[k]+S31[k]);
-      W2[k]=V+dt*(-I+p->I_stn+Id+sh*ouS+ind*ou[k]);
+      W2[k]=V+dt*(-I+p->I_stn+Id*sg[k]+sh*ouS+ind*ou[k]);
       N2[k]+=dt*0.75*(n-N2[k])/tn;H2[k]+=dt*0.75*(h-H2[k])/th;R2[k]+=dt*0.2*(rr-R2[k])/tr;
       CA2[k]+=dt*3.75e-5*(-Ica-It-22.5*CA2[k]);C2[k]+=dt*0.08*(c-C2[k])/tc;}
     double SN[N],GE[N];F(k){SN[k]=S2[k]+S21[k];}

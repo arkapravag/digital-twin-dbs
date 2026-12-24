@@ -37,7 +37,7 @@ def smc_train(T, rng, f=14.0, cv=0.2):
         x[i:i + 500] = 3.5; i += round(1000 / rng.gamma(A, f / A) / DT)
     return x
 
-def run(params, tmax=1000.0, seed=0, dbs=None, freq=0, amp=0, dec=100, v0=None, r=None, Istim=None, full=False):
+def run(params, tmax=1000.0, seed=0, dbs=None, freq=0, amp=0, dec=100, v0=None, r=None, Istim=None, full=False, stim_gain=None):
     """Simulate tmax ms.  Returns dict: population means block-averaged to 100/dec kHz, firing rates in Hz."""
     T = int(round(tmax / DT)) + 1; rng = np.random.default_rng(seed)
     if v0 is None: v0 = -62 + 5 * rng.standard_normal(40)
@@ -49,9 +49,9 @@ def run(params, tmax=1000.0, seed=0, dbs=None, freq=0, amp=0, dec=100, v0=None, 
     M = (T + dec - 1) // dec; o = np.empty((4, M), np.float32); spk = np.empty(4, np.float32)
     V = np.empty((T, 40)) if full else None
     dp = C.POINTER(C.c_double); fp = C.POINTER(C.c_float); pt = lambda z: z.ctypes.data_as(dp)
-    p = {**base_params(), **params}
+    p = {**base_params(), **params}; sg = np.ascontiguousarray(np.ones(10) if stim_gain is None else stim_gain, dtype=float)
     bad = _lib.bgt_run(C.byref(_P(*[p[f] for f in FIELDS])), T, C.c_double(DT), *[pt(z) for z in a], C.c_uint64(seed + 1), dec,
-                       *[o[k].ctypes.data_as(fp) for k in range(4)], spk.ctypes.data_as(fp), pt(V) if full else None, None)
+                       *[o[k].ctypes.data_as(fp) for k in range(4)], spk.ctypes.data_as(fp), pt(V) if full else None, None, pt(sg))
     return dict(ok=not bad, fs=1e5 / dec, vgi=o[0], vsn=o[1], vge=o[2], isyn=o[3], rate=spk / 10 / tmax * 1000, V=V)
 
 def p_beta(sig, fs=1e5, band=(13, 35)):
@@ -60,9 +60,17 @@ def p_beta(sig, fs=1e5, band=(13, 35)):
     return float(np.abs(np.fft.rfft(sig))[k].sum())
 
 NSTATE = 5 + 27 * 10
+def stim_gains(coverage=1.0, spread=0.0, seed=0):
+    """Per-cell DBS strength: `coverage` = fraction of STN cells reached (fractional cells get a partial field),
+    `spread` = SD of log-gain among them.  Cell order is random but fixed by `seed` (electrode position)."""
+    from scipy.stats import norm
+    g = np.clip(coverage * 10 - np.arange(10), 0, 1) * np.exp(spread * norm.ppf((np.arange(10) + .5) / 10)[::-1])
+    return g[np.random.default_rng(1234 + seed).permutation(10)]
+
 class Stepper:
     """Resumable simulation: advance in chunks, changing parameters and stimulation between chunks."""
-    def __init__(self, seed=0, dec=100):
+    def __init__(self, seed=0, dec=100, stim_gain=None):
+        self.sg = np.ascontiguousarray(np.ones(10) if stim_gain is None else stim_gain, dtype=float)
         rng = np.random.default_rng(seed); self.v0 = -62 + 5 * rng.standard_normal(40); self.r = 2 * rng.standard_normal(10)
         self.seed, self.dec, self.rng, self.state, self.t = seed, dec, rng, np.zeros(NSTATE), 0
         self._ist = np.zeros(0); self.phase = 0          # steps until the next DBS pulse
@@ -82,7 +90,7 @@ class Stepper:
         o = np.empty((4, M), np.float32); spk = np.empty(4, np.float32); dp, fp = C.POINTER(C.c_double), C.POINTER(C.c_float)
         q = {**base_params(), **params}; a = [np.ascontiguousarray(z, float) for z in (self.v0, self.r, self._ist[:n + 1], dbs)]; self._ist = self._ist[n:]
         bad = _lib.bgt_run(C.byref(_P(*[q[f] for f in FIELDS])), n, C.c_double(DT), *[z.ctypes.data_as(dp) for z in a], C.c_uint64(self.seed + 1), self.dec,
-                           *[o[k].ctypes.data_as(fp) for k in range(4)], spk.ctypes.data_as(fp), None, self.state.ctypes.data_as(dp))
+                           *[o[k].ctypes.data_as(fp) for k in range(4)], spk.ctypes.data_as(fp), None, self.state.ctypes.data_as(dp), self.sg.ctypes.data_as(dp))
         if bad: raise FloatingPointError("simulation diverged")
         self.t += ms; self.last_dbs = a[3]
         return dict(vgi=o[0], vsn=o[1], vge=o[2], spikes=spk)

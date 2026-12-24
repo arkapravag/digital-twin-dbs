@@ -6,21 +6,39 @@
 """
 import json, pickle
 import numpy as np
-from .model import Stepper
-from .twin import apply_med, MNAMES, K_HEALTHY
+from .model import Stepper, stim_gains, run
+from .twin import apply_med, MNAMES, K_HEALTHY, summarize
 from .patient import NW, FREQ, BETA
 
+COVERAGE, SPREAD = 0.25, 0.7      # population values calibrated on real OFF/DBS pairs (scripts/13_calibrate_dbs.py)
+CAL_FREQ, CAL_AMP = 130, 1000    # model amplitude taken to represent clinical DBS; response is near its plateau there
+
+def _ratio(a):
+    p, g, seed = a; pb = []
+    for amp in (0, CAL_AMP):
+        o = run(p, tmax=5500, seed=seed, freq=CAL_FREQ, amp=amp, stim_gain=g); pb.append(summarize(o)["pb"])
+    return pb
+def calibrate_coverage(params, ratio, position=0, spread=SPREAD, seeds=range(4000, 4004), map=map):
+    """Coverage whose simulated p_beta(DBS)/p_beta(no DBS) is closest to a patient's measured `ratio`."""
+    C = [.05, .1, .15, .2, .25, .3, .35, .4, .5, .6]; n = len(seeds)
+    R = np.array(list(map(_ratio, [(params, stim_gains(c, spread, position), s) for c in C for s in seeds]))).reshape(len(C), n, 2).mean(1)
+    r = R[:, 1] / R[:, 0]; q = np.polyval(np.polyfit(C, np.log(r), 2), C); k = int(np.argmin(abs(q - np.log(ratio))))   # smooth over seed noise
+    return C[k], float(np.exp(q[k]))
+
 class TwinPatient:
-    def __init__(self, params, med_effect=None, seed=0, burn_ms=500):
+    def __init__(self, params, med_effect=None, seed=0, burn_ms=500, coverage=COVERAGE, spread=SPREAD, position=0):
+        """coverage: fraction of STN cells DBS reaches; spread: SD of log strength among them; position: which cells.
+        coverage=1, spread=0 is the original model (every cell gets the full current)."""
+        self.gain = stim_gains(coverage, spread, position)
         self.params, self.med_effect, self.burn = params, med_effect or dict.fromkeys(MNAMES, 0.), burn_ms; self.reset(seed)
     @classmethod
     def from_json(cls, path, **k):
-        d = json.load(open(path)); return cls(d["params"], d["med_effect"], **k)
+        d = json.load(open(path)); return cls(d["params"], d["med_effect"], **{**({"coverage": d["dbs_coverage"]} if d.get("dbs_coverage") else {}), **k})
     @classmethod
     def from_fit(cls, pkl, id, **k):
         b = next(b for b in pickle.load(open(pkl, "rb"))["fits"] if b["id"] == id); return cls(b["params"], b["med"], **k)
     def reset(self, seed=0):
-        self.sim = Stepper(seed); self.sim.step(self.params, self.burn)      # discard the start-up transient
+        self.sim = Stepper(seed, stim_gain=self.gain); self.sim.step(self.params, self.burn)      # discard the start-up transient
         return self
     def step(self, freq=0., amp=0., med=0., ms=1000):
         """Apply DBS (Hz, uA/cm2) and medication level (0 = OFF, 1 = the patient's recorded ON state)."""

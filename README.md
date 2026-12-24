@@ -9,7 +9,7 @@ given patient's STN recording, OFF and ON medication, and then lets you stimulat
 
 ```bash
 pip install -r requirements.txt            # also needs gcc
-python3 fit_patient.py --off off.csv --on on.csv --fs 1000 --out twin.json   # ~2 min, any amplitude unit
+python3 fit_patient.py --off off.csv --on on.csv --fs 1000 [--dbs-ratio 0.8] --out twin.json   # ~2 min, any amplitude unit
 ```
 ```python
 from pdtwin.closedloop import TwinPatient
@@ -70,21 +70,32 @@ search; about 70 plus a shared bank of 9,216 for the emulator).
 
 ![spectra](figures/spectra.png)
 
-### DBS: not realistic yet
+### DBS response, calibrated on real patients
 
 ![DBS](figures/dbs_response.png)
 
-In 30 hemispheres recorded with and without clinical DBS (zenodo 19371521) p_beta falls by a median of **12 %** (IQR 2-23 %).
-At 130 Hz and 1000 uA/cm2 the twins fall by about **85 %** (GPi). Independent fits of the same patient also disagree on the DBS
-effect (correlation near 0), so the size of the response is not patient-specific.
+In 30 hemispheres recorded with and without clinical DBS (zenodo 19371521) p_beta falls by a median of **12 %**. The original model
+gives every STN cell the same current, so all lock to the pulses at once and p_beta collapses by 75-85 %. Twins now have a
+**coverage** (fraction of STN cells reached, default 0.25) and a **spread** of strength among them (default 0.7).
+
+| p_beta with DBS / without | median | IQR |
+|---|---|---|
+| Real patients | 0.88 | 0.77-0.98 |
+| Twins of the same hemispheres, coverage 0.2-0.3 | 0.86-0.88 | 0.74-1.02 |
+| Same twins, original coupling | 0.25 | 0.14-0.33 |
+
+- Coverage chosen on half of the patients gives the group median of the other half within 0.05-0.07.
+- **A patient's DBS response cannot be predicted from the OFF recording alone** (no better than guessing the average). Give the tool one
+  measured value (`--dbs-ratio`) and it can: error 7.1 % vs 11.6 % for the average, r = 0.80 with fresh seeds.
+- `TwinPatient(..., coverage=1, spread=0)` restores the original coupling.
 
 ## Limits - read before using the twins
 
 - **Parameters are not identifiable.** Two independent fits of the same patient are as far apart as fits of
   two different patients (mean distance 0.33 in both cases). Do not interpret individual values as physiology.
-- **DBS response is far stronger than in patients and not patient-specific** (above). It is also a switch: p_beta *rises*
-  near 300 uA/cm2 and collapses at 500, when STN locks to the pulses. A controller trained here can exploit that. Calibrate the
-  stimulation coupling before drawing closed-loop conclusions.
+- **DBS calibration rests on one clinical setting per patient**, whose amplitude in model units is unknown (1000 uA/cm2 at 130 Hz assumed;
+  the response is nearly flat above that). The dose curve, `spread`, and the frequency response are model predictions, not validated.
+- **One 1 s window is noisier than the DBS effect** (window CV 0.12-0.20 vs a 12 % drop), so controllers need to average over several windows.
 - **Observable mismatch.** Patients are recorded in STN; the twin's p_beta is from GPi voltage, as in the original code.
 - **Twins are less bursty** than patients (window CV 0.12 vs 0.20).
 - **6m9kB5** has tremor harmonics in the beta band; its "beta" is mostly tremor and its fits are the worst.
@@ -92,4 +103,4 @@ effect (correlation near 0), so the size of the response is not patient-specific
 
 ## Reproduce
 
-`scripts/01` to `11` in order; `run_rest2.sh` and `run_controls.sh` show the exact control runs. `results/fit_main.pkl` holds the released twins.
+`scripts/01` to `14` in order; `run_rest2.sh` and `run_controls.sh` show the exact control runs. `results/fit_main.pkl` holds the released twins.

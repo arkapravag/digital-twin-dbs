@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Build a BGT digital twin from ONE patient's STN-LFP.
 
-  python3 fit_patient.py --off off.csv --fs 1000 [--on on.csv] --out twin.json
+  python3 fit_patient.py --off off.csv --fs 1000 [--on on.csv] [--dbs-ratio 0.8] --out twin.json
+
+--dbs-ratio: measured p_beta during clinical DBS / p_beta without; sets how many STN cells DBS reaches.
+Without it the population value is used.
 
 Input: one bipolar STN-LFP channel, any amplitude unit (same contact pair and same unit for OFF and ON),
 as .csv/.txt (one column) or .npy; >= 60 s of rest, fs >= 200 Hz.  Output JSON holds the parameters, the
@@ -49,7 +52,8 @@ def score(pool, C, tg, n, T, seed0):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--off", required=True); ap.add_argument("--on"); ap.add_argument("--fs", type=float, required=True)
-    ap.add_argument("--out", default="twin.json"); ap.add_argument("--workers", type=int, default=4); a = ap.parse_args()
+    ap.add_argument("--dbs-ratio", type=float); ap.add_argument("--out", default="twin.json"); ap.add_argument("--workers", type=int, default=4); a = ap.parse_args()
+    if a.dbs_ratio is not None and not .2 <= a.dbs_ratio <= 1.2: sys.exit("--dbs-ratio must be between 0.2 and 1.2")
     if a.fs < 200: sys.exit("sampling rate must be >= 200 Hz")
     import pdtwin.emulator as E
     F = {"OFF": features(*read(a.off, a.fs))}
@@ -70,6 +74,10 @@ def main():
         aperiodic_off=dict(offset=F["OFF"]["ap_off"], exponent=F["OFF"]["ap_exp"]),
         fit={s: dict(p_beta_target=float(tg[s]["pb"]), p_beta_twin=b["res"][s]["pb"], error_pct=float(100 * (b["res"][s]["pb"] / tg[s]["pb"] - 1)),
              rates_hz=dict(zip(("TH", "STN", "GPe", "GPi"), b["res"][s]["rate"].astype(float).round(1).tolist()))) for s in tg}, loss=b["L"])
+    if a.dbs_ratio is not None:
+        from pdtwin.closedloop import calibrate_coverage
+        out["dbs_coverage"], got = calibrate_coverage(b["p"], a.dbs_ratio, map=pool.map); print(f"DBS: target ratio {a.dbs_ratio:.2f}, twin {got:.2f} at coverage {out['dbs_coverage']}")
+        if abs(np.log(got / a.dbs_ratio)) > .1: print("WARNING: this DBS response could not be matched")
     json.dump(out, open(a.out, "w"), indent=1); print(json.dumps(out["fit"], indent=1)); pool.close()
     if any(abs(v["error_pct"]) > 15 for v in out["fit"].values()): print("WARNING: p_beta error above 15 % - treat this twin with caution")
 if __name__ == "__main__": main()
