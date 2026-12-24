@@ -90,22 +90,7 @@ def fit_brain(targets, em, pmap, dbs=(), rounds=3, wiring_seed=0, seed=0, log=la
     return dict(version=2, reference=names[0], u=u0.tolist(), param_names=NAMES, wiring=r.tolist(), modes=md, loss_per_mode=b["L"] / n,
                 electrode=dict(coverage=b["cov"], spread=SPREAD, position=0, source="patient DBS recording" if dbs else "population median (no DBS recording given)"), k_healthy=K_HEALTHY)
 
-# ------------------------------------------------------------------ refinement (needs only the twin, so it can also be run on a saved one)
-def _play_pb(a):
-    d, mode, seed, sec = a; return float(Brain(d).simulate([(sec, mode)], seed=seed)["p_beta"].mean())
-def trim(d, pmap, iters=2, seeds=8, sec=30, seed0=5000):
-    """Remove the remaining p_beta bias of every mode as measured in the simulation the user will run (continuous, drifting)."""
-    d = json.loads(json.dumps(d)); names = list(d["modes"])
-    for it in range(iters):
-        R = np.array(pmap(_play_pb, [(d, k, seed0 + 100 * it + s, sec) for k in names for s in range(seeds)])).reshape(len(names), seeds).mean(1); U = {}
-        for k, pb in zip(names, R):
-            m = d["modes"][k]; X, y = np.array(m["curve_x"]), np.array(m["curve_logpb"]); y0 = np.interp(0, X, y)
-            dx = float(np.clip(np.interp(y0 - np.log(pb / m["p_beta"]), y, X), -.15, .15))
-            U[k] = np.clip(np.array(d["u"]) + m["shift"] + dx * np.array(m["axis"]), 0, 1); m["curve_x"] = (X - dx).round(4).tolist()
-            m["curve_logpb"] = (y + np.log(pb) - y0).round(5).tolist()         # the old operating point really gives pb
-        u0 = U[d["reference"]]; d["u"] = u0.tolist()
-        for k in names: d["modes"][k]["shift"] = (U[k] - u0).tolist()
-    return d
+# ------------------------------------------------------------------ electrode refinement (needs only the twin, so it can also be run on a saved one)
 def change(S1, S0): return np.log(smooth(np.asarray(S1)[:70]) / smooth(np.asarray(S0)[:70]))
 def fit_electrode(d, dbs, pmap, positions=8, keep=6, seed0=7000):
     """Which STN cells DBS reaches (position) and how many (coverage), from the measured change of the whole beta spectrum.
