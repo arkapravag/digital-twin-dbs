@@ -20,7 +20,7 @@ def _ratio(a):
     return pb
 def calibrate_coverage(params, ratio, position=0, spread=SPREAD, seeds=range(4000, 4004), map=map):
     """Coverage whose simulated p_beta(DBS)/p_beta(no DBS) is closest to a patient's measured `ratio`."""
-    C = [.05, .1, .15, .2, .25, .3, .35, .4, .5, .6]; n = len(seeds)
+    C = [.05, .1, .15, .2, .25, .3, .4, .5, .6, .7, .85, 1.]; n = len(seeds)
     R = np.array(list(map(_ratio, [(params, stim_gains(c, spread, position), s) for c in C for s in seeds]))).reshape(len(C), n, 2).mean(1)
     r = R[:, 1] / R[:, 0]; q = np.polyval(np.polyfit(C, np.log(r), 2), C); k = int(np.argmin(abs(q - np.log(ratio))))   # smooth over seed noise
     return C[k], float(np.exp(q[k]))
