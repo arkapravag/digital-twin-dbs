@@ -15,3 +15,8 @@ print(f"\n{len(R)} controller runs, {len(Z)} patients, {R[:,-1].mean():.0f} one-
 print(" what the controller believes (its own average)  ", s(R[:, 0] - R[:, 2])); print(" true value on the twin it learned on            ", s(R[:, 1] - R[:, 2])); print(" same setting on the patient's other twins       ", s(R[:, 3]))
 print(" fixed clinical 130 Hz / 1000 uA/cm2             ", s(R[:, 4])); print(" controller minus clinical, own twin             ", s(R[:, 1] - R[:, 2] - R[:, 4])); print(" optimism: believed minus true                   ", s(R[:, 0] - R[:, 1]))
 print(f" p_beta relative to no DBS: controller {np.median(R[:,6]):.2f}, clinical {np.median(R[:,7]):.2f} | amplitude median {np.median(R[:,9]):.0f}, frequency median {np.median(R[:,8]):.0f}, trials of the winner {np.median(R[:,10]):.0f}")
+if "own_reward" in Z[0]:                                  # 8 fresh seeds per setting on the twin the controller learned on; patients are the unit
+    O = np.array([z["own_reward"] for z in Z]); B = np.array([z["own_pb"].mean(-1) for z in Z]); b = np.random.default_rng(0).integers(0, len(Z), (5000, len(Z)))
+    ci = lambda x: f"{x.mean():+.4f}  95% CI [{np.percentile(x.mean(1)[b].mean(1),2.5):+.4f} {np.percentile(x.mean(1)[b].mean(1),97.5):+.4f}], wins {np.mean(x>0):.0%}"
+    for j, n in ((1, "best of 24 coarse settings"), (2, "clinical 130/1000"), (3, "low dose 130/250")): print(f" controller minus {n:27s}", ci(O[:, :, 0] - O[:, :, j]))
+    print(" p_beta relative to no DBS: controller, best coarse, clinical, low dose", np.exp(np.log(B[:, :, :4] / B[:, :, 4:]).mean((0, 1))).round(3))
