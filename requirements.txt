@@ -5,3 +5,6 @@ jax
 optax
 cma
 matplotlib
+scikit-learn
+pandas
+openpyxl

@@ -10,6 +10,7 @@
 Files: one bipolar channel, .csv/.txt (one column) or .npy, >= 55 s, fs >= 200 Hz, same contact pair and unit throughout.
 The last 30 % of every recording is held out, and the report compares the twin with it (--holdout 0 uses everything).
 A mode the shared brain cannot reproduce gets its own twin file, <out>_<mode>.json.  Takes 2-4 minutes on 4 cores.
+--ensemble 8 adds 8 different twins that fit the same patient: test a controller on all of them, not on one.
 """
 import argparse, json, sys, warnings; warnings.filterwarnings("ignore")
 from multiprocessing import get_context
@@ -41,11 +42,12 @@ def pairs(L, what):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); A = ap.add_argument
     A("--id", default="patient"); A("--fs", type=float, required=True); A("--rec", action="append", required=True); A("--dbs", action="append", default=[]); A("--out", default="twin.json")
-    A("--dbs-freq", type=float, default=DBS_FREQ, help="clinical DBS frequency during --dbs recordings"); A("--holdout", type=float, default=.3); A("--workers", type=int, default=4); a = ap.parse_args()
+    A("--dbs-freq", type=float, default=DBS_FREQ, help="clinical DBS frequency during --dbs recordings"); A("--holdout", type=float, default=.3); A("--workers", type=int, default=4); A("--ensemble", type=int, default=0, metavar="N", help="also build N different twins that all fit this patient, <out>_e1.json ... (about 10 more minutes for 8)"); a = ap.parse_args()
     rec, stim = pairs(a.rec, "rec"), pairs(a.dbs, "dbs"); names = [m for m, _ in rec]
     if len(set(names)) < len(names): sys.exit("each mode needs exactly one --rec")
     if len(names) > 8: sys.exit("at most 8 modes per twin")
     if a.fs < 200: sys.exit("sampling rate must be >= 200 Hz")
+    if a.ensemble < 0 or a.ensemble > 12: sys.exit("--ensemble must be 0 to 12")
     if not 0 <= a.holdout <= .5: sys.exit("--holdout must be between 0 and 0.5")
     for m, _ in stim:
         if m not in names: sys.exit(f"--dbs {m}: record the same mode without DBS as well (--rec {m}=...)")
@@ -67,6 +69,12 @@ def main():
         for v in [v for v in V if not v["dbs"] and abs(np.log(v["p_beta_twin"] / tr[v["mode"]]["pb"])) > .15 and len(names) > 1]:      # judged on the fitted part
             m = v["mode"]; print(f"{m}: not reproduced by the shared brain, fitting a separate twin", flush=True); Dm = [x for x in D if x["mode"] == m]; q = fit_brain({m: tr[m]}, em, pm, dbs=Dm); q = fit_electrode(q, Dm, pm) if Dm else q; f = str(Path(a.out).with_suffix("")) + f"_{m}.json"
             q.update(id=f"{a.id}:{m}", aperiodic=d["aperiodic"], held_out_fraction=a.holdout, separate_twins={}, report=verify(q, [c for c in ck if c[1] == m], pool)); Brain(q).save(f); d["separate_twins"][m] = f
+        if a.ensemble:
+            from pdtwin.ensemble import fit_ensemble
+            print(f"building {a.ensemble} alternative twins", flush=True); E = fit_ensemble(tr, em, pm, dbs=D, size=a.ensemble, log=lambda *s: print(*s, flush=True)); W = []
+            for i, q in enumerate(E):
+                q.update(id=f"{a.id}:e{i+1}", aperiodic=d["aperiodic"], held_out_fraction=a.holdout, separate_twins={}); q["report"] = verify(q, ck, pool, seeds=3); W.append([v["error_pct"] for v in q["report"]]); Brain(q).save(str(Path(a.out).with_suffix("")) + f"_e{i+1}.json")
+            print("p_beta error on held-out data, range over the alternative twins: " + ", ".join(f"{c[0]} {min(x):+.0f} to {max(x):+.0f}%" for c, x in zip(ck, zip(*W))))
     d["report"] = V; Brain(d).save(a.out); e = d["electrode"]
     print(f"\n{a.id}: twin vs {'held-out' if a.holdout else 'fitted'} recording\n{'condition':24s}{'patient':>9s}{'twin':>9s}{'error':>8s}{'spectrum r':>12s}{'slow swings patient/twin':>27s}")
     for v in V: print(f"{v['name']:24s}{v['p_beta_patient']/K_HEALTHY:9.2f}{v['p_beta_twin']/K_HEALTHY:9.2f}{v['error_pct']:+7.1f}%{v['spectrum_r']:12.2f}{v['slow_swing_patient']:18.2f} / {v['slow_swing_twin']:.2f}" + ("   <- treat with caution" if abs(v["error_pct"]) > 15 else ""))
