@@ -32,5 +32,7 @@ if __name__ == "__main__":
             A = [(L[i]["meta"]["best_square_freq"], L[i]["meta"]["best_square_curr"]) for i in range(M)] + [(130, 0), (130, 1000)]; ns, sec = 4, 20
             R = np.array(pool.map(pbm, [(d, *a, 8000 + s, sec) for a in A for d in D for s in range(ns)], chunksize=2)).reshape(len(A), len(D), ns)
             rew = np.array([[-.7 * H.normalize_pb_absolute(R[i, j].mean()) + cost(*A[i], H) for j in range(len(D))] for i in range(len(A))])
-            pickle.dump(dict(id=z["id"], runs=L, arms=A, pb=R, reward=rew, overrides=over), open(g, "wb")); print(z["id"], A[:M], "reward gain over no DBS", (rew[:M] - rew[M]).mean(1).round(3), "clinical", (rew[-1] - rew[M]).mean().round(3), f"{t1-t0:.0f}+{time.time()-t1:.0f}s", flush=True)
+            nz = [(ff, aa) for ff in z["freqs"] for aa in z["amps"]]; K = np.array([[cost(*x, H) for x in nz]]); G = -.7 * (z["dose"].mean(-1).reshape(len(D), -1) - 33178) / (234149 - 33178) + K; own = [[A[i], nz[int(G[i].argmax())], (130, 1000), (130, 250), (130, 0)] for i in range(M)]
+            O = np.array(pool.map(pbm, [(D[i], *a, 9000 + s, sec) for i in range(M) for a in own[i] for s in range(8)], chunksize=2)).reshape(M, 5, 8)      # own twin: controller, best of 24 grid settings, clinical, low dose, off
+            pickle.dump(dict(own_arms=own, own_pb=O, own_reward=np.array([[-.7 * H.normalize_pb_absolute(O[i, j].mean()) + cost(*own[i][j], H) for j in range(5)] for i in range(M)]), id=z["id"], runs=L, arms=A, pb=R, reward=rew, overrides=over), open(g, "wb")); print(z["id"], A[:M], "reward gain over no DBS", (rew[:M] - rew[M]).mean(1).round(3), "clinical", (rew[-1] - rew[M]).mean().round(3), f"{t1-t0:.0f}+{time.time()-t1:.0f}s", flush=True)
     print("DONE")
