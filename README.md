@@ -25,6 +25,9 @@ o["p_beta"], o["i_rms"], o["rates_hz"]                             # b.lfp(o["vg
 s.step(1000, mode={"on_rest": .5})                                 # half-way to ON;  {"on_rest": 1, "off_walk": 1} adds two shifts
 ```
 
+**Testing a controller?** Add `--ensemble 8`. Many different brains fit one patient equally well, so this also writes 8 different twins that all fit
+(`P01_e1.json`...). A result that holds on only one of them is a result about that twin, not about the patient.
+
 ## How a twin is built
 
 - **The brain:** 12 circuit parameters, fixed random wiring, and a fixed electrode (which STN cells DBS reaches, and how many). Never changes between modes.
@@ -59,6 +62,30 @@ Replaying a time course: r = 0.85 (5 s smoothing). Holding is so close to rest t
 
 The mean gain over the average patient (-7.8 points, 95 % CI -12.9 to -3.0) and from the electrode step (-3.6, CI -6.9 to -0.7) is supported; the twin
 **ties** with copying the seated effect (-0.4, CI -2.5 to +1.5). `scripts/27_dbs_stats.py`, bootstrap over patients.
+
+## Several twins per patient, and a real controller on them
+
+**Ensembles.** 10 patients, 8 twins each, fitted while seated. The real DBS effect fell inside the range of the 8 twins in 70 % of cases, seated,
+standing and walking alike (78 % expected if the range were perfect), so the range is slightly too narrow. It misses mostly when DBS *raised* beta or
+when posture changed the effect. The average of the 8 is somewhat closer than a single member (5.4 / 9.1 / 7.2 % vs 6.4 / 9.8 / 8.4 %) but no better
+than copying the seated effect (9.3 / 9.3 % standing / walking).
+
+**Controller.** The unmodified hierarchical bandit of `hierarchical-mab-for-dbs` (`pdtwin/fake_matlab.py` stands in for its MATLAB engine),
+8 patients x 4 twins, about 1350 one-second trials per run, its choice then re-measured with fresh seeds. Differences are in its own reward:
+
+| | Default settings | 0 uA removed from its options |
+|---|---|---|
+| Runs that chose no stimulation | 22 of 32 | not possible |
+| Minus clinical 130 Hz / 1000 uA/cm2, twin it learned on | - | +0.029 (95 % CI +0.008 to +0.055) |
+| Minus low dose 130 Hz / 250 uA/cm2, twin it learned on | - | +0.049 (CI -0.000 to +0.113) |
+| Minus the best of 24 coarse settings, twin it learned on | - | -0.008 (CI -0.013 to -0.004) |
+| Minus clinical, on the patient's **other** twins | - | +0.004 (CI -0.005 to +0.015) |
+
+- It picks "off" because the reward's pulse-gap term pays +0.2 at 0 uA and almost nothing at any real setting, while a typical real drop in p_beta
+  (about 12 %) is worth 0.04-0.07. It stimulated on all twins of only the two strongest responders.
+- Without 0 uA the gain also comes mostly from those two patients. For the other six the average differences are at most 0.05.
+- **The gain over clinical does not carry over to other twins of the same patient:** what it learned is mostly specific to one twin.
+- All of this rests on the twins' frequency and amplitude response, which is not validated in patients.
 
 ## Limits of the twins
 
@@ -180,4 +207,6 @@ gives every STN cell the same current, so all lock to the pulses at once and p_b
 ## Reproduce
 
 Version 2: `20` and `21` (task data), `22 fit`, `24` (electrode step), then `22 report [dir]`, `23`, `25`, `27`, `28`; twins and test runs are in `results/brains*`.
+Ensembles: `30`, `32`. Controller: `31 CONTROLLER_DIR 8 4 results/mab`, the same with `results/mab_no_zero "curr_values=[102,...,5000]"` (its grid without 0), then
+`33 CONTROLLER_DIR [results dir]` and `34` (other twins vs clinical).
 Version 1: `scripts/01` to `14` in order; `run_rest2.sh` and `run_controls.sh` show the exact control runs. `results/fit_main.pkl` holds the released twins.
