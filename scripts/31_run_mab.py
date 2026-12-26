@@ -4,7 +4,7 @@ import sys, glob, pickle, time, os, io, contextlib, importlib.util, tempfile, fu
 import numpy as np
 def learn(a):
     """One full controller run on one twin.  Returns the chosen setting and the whole history."""
-    twin, cdir, seed, over = a; import matplotlib; matplotlib.use("Agg"); from pdtwin import fake_matlab as fm; e = fm.install(twin, mode=twin["reference"], seed=seed)
+    twin, cdir, seed, over = a; import matplotlib; matplotlib.use("Agg"); from pdtwin import fake_matlab as fm; e = fm.install(twin, mode=(twin[0] if isinstance(twin, list) else twin)["reference"], seed=seed)
     sp = importlib.util.spec_from_file_location("mab", Path(cdir) / "algorithm_random_then_greedy.py"); m = importlib.util.module_from_spec(sp); sys.modules["mab"] = m; sp.loader.exec_module(m); sys.path.insert(0, str(cdir)); import helpers
     if not hasattr(helpers.count_max_consecutive_zeros, "cache_info"): helpers.count_max_consecutive_zeros = functools.lru_cache(None)(helpers.count_max_consecutive_zeros)     # same values, computed once
     with tempfile.TemporaryDirectory(dir="/dev/shm") as d:

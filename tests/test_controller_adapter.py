@@ -12,5 +12,8 @@ with tempfile.TemporaryDirectory() as t:
         e.bgn_init(1, 1000, 9, nargout=0); e.bgn_step(f, a, 100000, nargout=2); m = scipy.io.loadmat("bgn_vars.mat"); o = s.step(1000, d["reference"], f, a)
         v = o["vgi"][:950].astype(float); want = np.abs(np.fft.rfft(v))[(np.arange(476) / .95 >= 13) & (np.arange(476) / .95 <= 35)].sum() * 100; assert abs(pb(m["vgi"].astype(float)) / want - 1) < .01, "same p_beta, same continuous brain"
         rms = np.sqrt((m["dbs"][0]**2).mean()); assert abs(rms - a * np.sqrt(30 / round(1e5 / f))) < .02 * a + 1e-9, "RMS current"
+    t2 = fm.install([d, d], mode=d["reference"], seed=3); one = [fm.Engine(d, d["reference"], 3), fm.Engine(d, d["reference"], 103)]
+    for i in range(4):
+        t2.bgn_init(1, 1000, 9); t2.bgn_step(130, 500 * i, 100000); one[i % 2].bgn_step(130, 500 * i, 100000); assert t2.log[-1] == (i % 2, *one[i % 2].log[-1]), "a team takes turns and each member continues its own brain"
     os.chdir(old)
 print("controller adapter ok")
