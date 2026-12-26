@@ -85,7 +85,28 @@ than copying the seated effect (9.3 / 9.3 % standing / walking).
   (about 12 %) is worth 0.04-0.07. It stimulated on all twins of only the two strongest responders.
 - Without 0 uA the gain also comes mostly from those two patients. For the other six the average differences are at most 0.05.
 - **The gain over clinical does not carry over to other twins of the same patient:** what it learned is mostly specific to one twin.
-- All of this rests on the twins' frequency and amplitude response, which is not validated in patients.
+
+**Two changes to that test.** (1) No pulse-gap bonus at 0 uA, which stays an option. (2) Each trial goes to the next of 4 twins, so the controller learns on
+several at once, with the same number of trials. 10 patients, each patient's 8 twins split in two halves; every choice is scored on the 4 twins of the
+half it did **not** learn on. Reward gain over no DBS, patients as the unit:
+
+| Setting chosen by | Gain on unseen twins (95 % CI) | p_beta vs no DBS |
+|---|---|---|
+| Controller, learning on 4 twins | +0.063 (+0.019 to +0.115) | 0.87 |
+| Controller, learning on 1 twin | +0.068 (+0.022 to +0.124) | 0.87 |
+| Coarse grid (24 settings or off) on the same 4 twins, 8 x 10 s each | +0.077 (+0.030 to +0.134) | 0.87 |
+| One setting for everybody, 180 Hz / 500, picked on the other patients | +0.074 (+0.026 to +0.130) | 0.87 |
+| Clinical 130 Hz / 1000 | +0.064 (+0.020 to +0.114) | 0.88 |
+| Low dose 130 Hz / 250 | +0.049 (+0.026 to +0.079) | 0.92 |
+
+- With the new reward the controller never chose 0 uA (0 of 80 runs).
+- Learning on several twins did **not** help: -0.005 vs one twin (CI -0.010 to -0.001). Neither version differs clearly from clinical.
+- The 4-twin version is behind one setting for everybody (-0.011, CI -0.021 to -0.003) and behind the coarse grid (-0.014, CI -0.023 to -0.006; the grid used
+  about 1.5 times as much simulated time).
+- Likely reason: one trial has a noise SD of about 0.08, good settings differ by about 0.01, and the controller spreads 1000 of its trials one per setting.
+- The coarse grid beats one setting for everybody by only 0.003: in these twins there is little to gain from personalising frequency and amplitude.
+
+- All of the above rests on the twins' frequency and amplitude response, which is not validated in patients.
 
 ## Limits of the twins
 
@@ -208,5 +229,5 @@ gives every STN cell the same current, so all lock to the pulses at once and p_b
 
 Version 2: `20` and `21` (task data), `22 fit`, `24` (electrode step), then `22 report [dir]`, `23`, `25`, `27`, `28`; twins and test runs are in `results/brains*`.
 Ensembles: `30`, `32`. Controller: `31 CONTROLLER_DIR 8 4 results/mab`, the same with `results/mab_no_zero "curr_values=[102,...,5000]"` (its grid without 0), then
-`33 CONTROLLER_DIR [results dir]` and `34` (other twins vs clinical).
+`33 CONTROLLER_DIR [results dir]` and `34` (other twins vs clinical); `35 CONTROLLER_DIR 2` (both changes, about 3 h), `36`.
 Version 1: `scripts/01` to `14` in order; `run_rest2.sh` and `run_controls.sh` show the exact control runs. `results/fit_main.pkl` holds the released twins.
