@@ -149,6 +149,22 @@ noisier (SD 0.10-0.11 instead of 0.06-0.07). Same 50 settings x 20, trials and s
 - One setting for everybody (180 Hz / 500) is ahead by 0.005 (CI -0.002 to +0.012; vs learning on 1 twin +0.001 to +0.010).
 - The slow swings are still smaller than in patients, so real recordings may be harder than this.
 
+**Plain grid search with the controller's own 1358 trials** (`scripts/40_equal_grid.py`): same fluctuating learning twins (4 per run), same one-second reading
+and reward. Gain on unseen twins:
+
+| Search, 1358 trials | Gain | Minus controller (95 % CI) | Minus clinical (95 % CI) |
+|---|---|---|---|
+| Controller (50 settings x 20, zoom, 358 greedy) | +0.069 | - | +0.005 (-0.003 to +0.013) |
+| **Grid, 24 settings + off, order mixed** | **+0.075** | **+0.007 (+0.002 to +0.013)** | **+0.012 (+0.002 to +0.021)** |
+| Same grid, one setting at a time | +0.075 | +0.006 (-0.002 to +0.015) | +0.011 (+0.003 to +0.020) |
+| Grid, the controller's 50 settings, order mixed | +0.070 | +0.001 (-0.005 to +0.008) | +0.006 (-0.001 to +0.014) |
+
+- With equal data the 25-option grid beats the controller and clinical. About a third of its earlier lead (0.010) came from its extra simulated time.
+- What matters is **how many settings share the trials** (25 vs 50: +0.005, CI +0.001 to +0.009), though the two lists also contain different settings.
+- The order of the trials makes no clear difference (0.000, CI -0.007 to +0.007), nor does the zoom: the best setting the controller measured anywhere scores
+  no better than its zoomed choice (-0.002, CI -0.013 to +0.007), and stopping after its first 1000 trials about the same (-0.003, CI -0.007 to +0.001).
+- No search beats one setting for everybody (180 Hz / 500) with certainty (grid +0.001, CI -0.006 to +0.008).
+
 - All of the above rests on the twins' frequency and amplitude response, which is not validated in patients.
 
 ## Limits of the twins
