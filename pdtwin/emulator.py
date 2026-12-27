@@ -7,10 +7,10 @@ ix = {k: i for i, k in enumerate(NAMES)}
 
 def outputs(S, cv, rate):              # training targets: log smoothed amplitude (21), cv, 3 rates
     return np.concatenate([np.log(smooth(S)), [cv], rate[1:4] / 30])
-def pack_bank(files):
+def pack_bank(files, site="vgi"):
     U, Y = [], []
     for f in files:
-        d = dict(np.load(f)); U.append(d["U"]); Y.append(np.array([outputs(d["gi"][i], d["cv"][i, 0], d["rate"][i]) for i in range(len(d["U"]))]))
+        d = dict(np.load(f)); U.append(d["U"]); Y.append(np.array([outputs(d["gi" if site == "vgi" else "sn"][i], d["cv"][i, 0 if site == "vgi" else 1], d["rate"][i]) for i in range(len(d["U"]))]))
     return np.concatenate(U), np.concatenate(Y)
 
 def init(key, sizes):

@@ -15,6 +15,7 @@ from .twin import NAMES, to_params, summarize, loss_terms, smooth, K_HEALTHY
 from .patient import NW, BETA, FREQ
 SPREAD = .7; DBS_FREQ, DBS_AMP, POP_RATIO = 130, 1000, .88        # clinical DBS in model units; population p_beta(DBS)/p_beta(none)
 JITTER_RHO = .05                                                   # fast state: correlation over 0.95 s
+K_SITE = dict(vgi=K_HEALTHY, vsn=266600.)                          # p_beta of the unmodified model at pd = 0, read in GPi / in STN
 CHUNK = 250                                                        # ms between updates of the slow state
 
 # ------------------------------------------------------------------ targets
@@ -25,25 +26,28 @@ def dynamics(pbw):
     c1, c2 = (p[1:] * p[:-1]).mean(), (p[2:] * p[:-2]).mean()
     if c1 <= 0: return dict(sd=0., rho=.5, fast=float(np.sqrt(v)))
     rho = float(np.clip(c2 / c1, .3, .95)); s2 = min(c1 / rho, .8 * v); return dict(sd=float(np.sqrt(s2)), rho=rho, fast=float(np.sqrt(v - s2)))
-def make_target(A, ap_off, ap_exp):
+def make_target(A, ap_off, ap_exp, site="vgi"):
     """|FFT| windows of the patient -> spectrum in model units, whitened by the reference 1/f background."""
-    A = np.asarray(A) / background(ap_off, ap_exp) * K_HEALTHY / BETA.sum(); pb = A[:, BETA].sum(1); d = dynamics(pb)
+    A = np.asarray(A) / background(ap_off, ap_exp) * K_SITE[site] / BETA.sum(); pb = A[:, BETA].sum(1); d = dynamics(pb)
     return dict(S=A.mean(0), pb=float(pb.mean()), cv=max(d["fast"], .06), pbw=pb, dyn=d)
 def background(off, ex): return np.sqrt(np.pi / 4 * 10**off * np.maximum(FREQ, 1)**(-ex) * 1000 * NW / 2) * 100
 
 # ------------------------------------------------------------------ fitting
 def _sim(a):
-    u, r, g, seed, T, freq, amp = a; o = run(to_params(u), tmax=T, seed=seed, r=r, freq=freq, amp=amp, stim_gain=g)
+    u, r, g, seed, T, freq, amp, *site = a; o = run(to_params(u), tmax=T, seed=seed, r=r, freq=freq, amp=amp, stim_gain=g)
     if not o["ok"]: return None
-    z = summarize(o); return z["S"][:70], z["pb"], z["cv"], o["rate"]
+    z = summarize(o, *site); return z["S"][:70], z["pb"], z["cv"], o["rate"]
+def _at(site, pmap): return lambda f, J: pmap(f, [(*j, site) for j in J])          # the same _sim jobs, read at `site`
 def _avg(R):
     if any(x is None for x in R): return None
     return [np.mean([x[j] for x in R], 0) for j in range(4)]
 COV = np.array([.1, .2, .35, .5, .7, 1.]); XG = np.array([-.6, -.35, -.15, 0, .15, .35, .6])
 
-def fit_brain(targets, em, pmap, dbs=(), rounds=3, wiring_seed=0, seed=0, log=lambda *a: None):
+def fit_brain(targets, em, pmap, dbs=(), rounds=3, wiring_seed=0, seed=0, log=lambda *a: None, site="vgi"):
     """targets: {mode: target}, first = reference.  dbs: [dict(mode, ratio, freq, amp)] measured p_beta(DBS)/p_beta(no DBS).
-    pmap: parallel map.  Returns the twin as a JSON-ready dict."""
+    pmap: parallel map.  site: model signal that is matched to the recording ("vgi" GPi voltage, "vsn" STN voltage); em must belong to it.
+    Returns the twin as a JSON-ready dict."""
+    pmap = _at(site, pmap)
     from . import modefit as M
     names = list(targets); n = len(names); assert n <= M.MAXM, f"at most {M.MAXM} modes"
     T = np.zeros((M.MAXM, M.NB + 1)); w = np.zeros(M.MAXM); w[:n] = 1
@@ -89,7 +93,7 @@ def fit_brain(targets, em, pmap, dbs=(), rounds=3, wiring_seed=0, seed=0, log=la
     u0 = md[names[0]]["u"]
     for k in names: md[k]["shift"] = (md[k].pop("u") - u0).tolist()
     return dict(version=2, reference=names[0], u=u0.tolist(), param_names=NAMES, wiring=r.tolist(), modes=md, loss_per_mode=b["L"] / n,
-                electrode=dict(coverage=b["cov"], spread=SPREAD, position=0, source="patient DBS recording" if dbs else "population median (no DBS recording given)"), k_healthy=K_HEALTHY)
+                electrode=dict(coverage=b["cov"], spread=SPREAD, position=0, source="patient DBS recording" if dbs else "population median (no DBS recording given)"), k_healthy=K_SITE[site], site=site)
 
 # ------------------------------------------------------------------ electrode refinement (needs only the twin, so it can also be run on a saved one)
 def change(S1, S0): return np.log(smooth(np.asarray(S1)[:70]) / smooth(np.asarray(S0)[:70]))
@@ -97,6 +101,7 @@ def fit_electrode(d, dbs, pmap, positions=8, keep=6, seed0=7000):
     """Which STN cells DBS reaches (position) and how many (coverage), from the measured change of the whole beta spectrum.
     dbs: [dict(mode, ratio, freq, amp, S, S0)], S/S0 = patient's mean spectra with/without DBS in that mode."""
     dbs = [{**dict(freq=DBS_FREQ, amp=DBS_AMP), **x} for x in dbs]; d = json.loads(json.dumps(d)); r = np.array(d["wiring"]); us = [np.array(d["u"]) + d["modes"][x["mode"]]["shift"] for x in dbs]
+    pmap = _at(d.get("site", "vgi"), pmap)
     def score(E, seeds):
         base = pmap(_sim, [(u, r, None, s, 5500., 0, 0) for u in us for s in seeds]); R = pmap(_sim, [(u, r, stim_gains(c, SPREAD, p), s, 5500., x["freq"], x["amp"]) for p, c in E for u, x in zip(us, dbs) for s in seeds]); n = len(seeds); L = []
         for i in range(len(E)):
@@ -117,7 +122,7 @@ def autocov(series, piece=40):
     """Autocovariance (lag 0, 1) of log p_beta in consecutive 1-s windows, within pieces of `piece` windows."""
     X = [np.log(x[i:i + piece]) for x in series for i in range(0, max(1, len(x) - piece + 1), piece)]; X = [x - x.mean() for x in X]
     return [float(np.mean([(x[k:] * x[:len(x) - k]).mean() for x in X])) for k in (0, 1)]
-def _steady(a): d, mode, seed = a; return Brain(d).simulate([(42, mode)], seed=seed, drift=False)["p_beta"][2:]
+def _steady(a): d, mode, seed = a; return Brain(d).simulate([(42, mode)], seed=seed, drift=False)["p_beta_lfp"][2:]
 def fit_fluctuations(d, targets, pmap, seeds=2, seed0=500):
     """Set the slow and fast (`jitter`) beta fluctuation of every mode so that, on top of what the circuit does by itself, 1-s p_beta varies as in the
     patient.  Gains are properties of the model, measured by putting known fluctuations into 20 twins (scripts/38 gain): of slow variance s2 with
@@ -163,7 +168,7 @@ class Brain:
                 x = None
                 if p_beta_course is not None: x = [float(self.state_for(max(self.weights(q["mode"]), key=self.weights(q["mode"]).get), np.interp(t + (j + .5) * CHUNK / 1000, *p_beta_course))) for j in range(1000 // CHUNK)]
                 o = s.step(1000, q["mode"], q.get("freq", 0) or 0, q.get("amp", 0) or 0, x=x); o.update(t=t, mode=q["mode"], freq=q.get("freq", 0), amp=q.get("amp", 0)); out.append(o); t += 1
-        return dict(t=np.array([o["t"] for o in out]), p_beta=np.array([o["p_beta"] for o in out]), p_beta_rel=np.array([o["p_beta_rel"] for o in out]), mode=[o["mode"] for o in out],
+        return dict(t=np.array([o["t"] for o in out]), p_beta=np.array([o["p_beta"] for o in out]), p_beta_lfp=np.array([o["p_beta_lfp"] for o in out]), p_beta_rel=np.array([o["p_beta_rel"] for o in out]), mode=[o["mode"] for o in out],
                     freq=np.array([o["freq"] for o in out]), amp=np.array([o["amp"] for o in out]), x=np.array([o["x"] for o in out]), rates_hz=[o["rates_hz"] for o in out],
                     vgi=np.concatenate([o["vgi"] for o in out]), vsn=np.concatenate([o["vsn"] for o in out]), vge=np.concatenate([o["vge"] for o in out]))
     def lfp(self, vgi):
@@ -178,7 +183,8 @@ class Session:
         self.b, self.drift, self.rng = brain, drift, np.random.default_rng(50_000 + seed); self.z = self.rng.standard_normal(); self.rf = np.random.default_rng(90_000 + seed); self.zf = self.rf.standard_normal()
         self.sim = Stepper(seed, stim_gain=brain.gain, r=brain.d["wiring"]); self.sim.step(brain.params(), burn_ms)
     def step(self, ms=1000, mode=None, freq=0., amp=0., x=None):
-        """Advance ms.  x: impose the slow state (scalar or one value per 250 ms) instead of drifting.  p_beta: last 0.95 s."""
+        """Advance ms.  x: impose the slow state (scalar or one value per 250 ms) instead of drifting.  p_beta: GPi, last 0.95 s; p_beta_lfp: the same at the
+        site that was matched to the patient (twins fitted in STN)."""
         w = self.b.weights(mode); D = self.b.modes[max(w, key=lambda k: abs(w[k]))]["dyn"]; k = max(1, int(round(ms / CHUNK))); O, xs = [], []
         for j in range(k):
             rho = D["rho"]**(ms / k / NW); self.z = rho * self.z + np.sqrt(1 - rho**2) * self.rng.standard_normal()
@@ -186,11 +192,12 @@ class Session:
             xx = (np.atleast_1d(x)[min(j, np.size(x) - 1)] if x is not None else (D["sd"] * self.z + jit * self.zf - D.get("bias", .5) * (D["sd"]**2 + jit**2) if self.drift else 0.)); xs.append(xx)
             o = self.sim.step(self.b.params(w, xx), ms / k, freq, amp); o["dbs2"] = float(np.mean(self.sim.last_dbs**2)); O.append(o)
         out = {q: np.concatenate([o[q] for o in O]) for q in ("vgi", "vsn", "vge")}; sp = sum(o["spikes"].astype(float) for o in O)
-        out.update(x=float(np.mean(xs)), i_rms=float(np.sqrt(np.mean([o["dbs2"] for o in O]))), rates_hz=dict(zip(("TH", "STN", "GPe", "GPi"), (sp / 10 / ms * 1000).tolist())), p_beta=np.nan, p_beta_rel=np.nan)
+        out.update(x=float(np.mean(xs)), i_rms=float(np.sqrt(np.mean([o["dbs2"] for o in O]))), rates_hz=dict(zip(("TH", "STN", "GPe", "GPi"), (sp / 10 / ms * 1000).tolist())), p_beta=np.nan, p_beta_rel=np.nan, p_beta_lfp=np.nan)
         if len(out["vgi"]) >= NW:
-            v = out["vgi"][-NW:].astype(float); out["p_beta"] = float(np.abs(np.fft.rfft(v - v.mean()))[BETA].sum() * 100); out["p_beta_rel"] = out["p_beta"] / K_HEALTHY
+            v = out["vgi"][-NW:].astype(float); out["p_beta"] = float(np.abs(np.fft.rfft(v - v.mean()))[BETA].sum() * 100); out["p_beta_rel"] = out["p_beta"] / K_HEALTHY; site = self.b.d.get("site", "vgi"); out["p_beta_lfp"] = out["p_beta"] if site == "vgi" else pbeta(out[site][-NW:])
         return out
 
-def load_emulator():
+def pbeta(v): v = np.asarray(v, float); return float(np.abs(np.fft.rfft(v - v.mean()))[BETA].sum() * 100)
+def load_emulator(site="vgi"):
     import jax, jax.numpy as jnp
-    return jax.tree.map(jnp.array, pickle.load(open(Path(__file__).resolve().parents[1] / "results/emulator.pkl", "rb")))
+    return jax.tree.map(jnp.array, pickle.load(open(Path(__file__).resolve().parents[1] / ("results/emulator.pkl" if site == "vgi" else "results/emulator_stn.pkl"), "rb")))
