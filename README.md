@@ -68,21 +68,23 @@ CI -0.020 to +0.003) are not certain. Spectrum shape is unchanged.
 
 | | Standing (unseen), median | Walking (unseen), median | Both, mean |
 |---|---|---|---|
-| **Twin** | 8.7 % (r = 0.79) | 7.7 % (r = 0.83) | **9.2 %** |
-| Twin without the spectrum-based electrode step | 10.4 % | 7.1 % | 12.8 % |
-| Copy the patient's seated effect | 7.4 % | 6.2 % | 9.7 % |
-| Average patient | 10.4 % | 14.3 % | 17.1 % |
-| Assume no effect | 7.9 % | 11.7 % | 16.6 % |
+| **Twin** | 8.7 % (r = 0.80) | 7.7 % (r = 0.83) | **9.0 %** |
+| Twin without the spectrum-based electrode step | 10.4 % | 7.1 % | 12.3 % |
+| Copy the patient's seated effect | 7.1 % | 6.2 % | 9.6 % |
+| Average patient | 12.2 % | 15.2 % | 17.0 % |
+| Assume no effect | 10.0 % | 11.7 % | 16.8 % |
 
-The mean gain over the average patient (-7.8 points, 95 % CI -12.9 to -3.0) and from the electrode step (-3.6, CI -6.9 to -0.7) is supported; the twin
-**ties** with copying the seated effect (-0.4, CI -2.5 to +1.5). `scripts/27_dbs_stats.py`, bootstrap over patients.
+PD30 standing is left out (28 hemispheres standing, 30 walking): in the published files its DBS and OFF spectra are the same recording.
+
+The mean gain over the average patient (-8.1 points, 95 % CI -12.9 to -3.6) and from the electrode step (-3.3, CI -6.8 to -0.3) is supported; the twin
+**ties** with copying the seated effect (-0.6, CI -2.7 to +1.4). `scripts/27_dbs_stats.py`, bootstrap over patients.
 
 ## Several twins per patient, and a real controller on them
 
-**Ensembles.** 10 patients, 8 twins each, fitted while seated. The real DBS effect fell inside the range of the 8 twins in 70 % of cases, seated,
-standing and walking alike (78 % expected if the range were perfect), so the range is slightly too narrow. It misses mostly when DBS *raised* beta or
-when posture changed the effect. The average of the 8 is somewhat closer than a single member (5.4 / 9.1 / 7.2 % vs 6.4 / 9.8 / 8.4 %) but no better
-than copying the seated effect (9.3 / 9.3 % standing / walking).
+**Ensembles.** 10 patients, 8 twins each, fitted while seated. The real DBS effect fell inside the range of the 8 twins in 70 / 67 / 70 % of cases
+seated / standing / walking (78 % expected if the range were perfect), so the range is slightly too narrow. It misses mostly when DBS *raised* beta or
+when posture changed the effect. The average of the 8 is somewhat closer than a single member (5.4 / 9.5 / 7.2 % vs 6.4 / 10.1 / 8.4 %) but no better
+than copying the seated effect (9.6 / 9.3 % standing / walking).
 
 **Controller.** The unmodified hierarchical bandit of `hierarchical-mab-for-dbs` (`pdtwin/fake_matlab.py` stands in for its MATLAB engine),
 8 patients x 4 twins, about 1350 one-second trials per run, its choice then re-measured with fresh seeds. Differences are in its own reward:

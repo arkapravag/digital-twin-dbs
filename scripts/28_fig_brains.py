@@ -10,8 +10,9 @@ for i, (k, n) in enumerate(M):
     if k != "on_move": ax[0].plot(np.median(100 * np.abs([np.log(q["train"][k.replace("2", "")]["pb"] / q["test"][k]["pb"]) for q in z])), i, "D", color=MUT, ms=6, mfc="white", label="Patient's own fitted recording" if i == 0 else None)
 ax[0].set(yticks=range(len(M)), yticklabels=[n for _, n in M], xlabel="p_beta error on unseen data (%)", xlim=(0, None)); ax[0].invert_yaxis(); ax[0].set_title("Modes, 20 patients", loc="left", fontsize=10); fig.legend(*ax[0].get_legend_handles_labels(), frameon=False, fontsize=8, loc="outside lower left", ncols=2)
 for x, s, n in ((ax[1], "stand", "standing"), (ax[2], "walk", "walking")):
-    r = np.array([q["test"]["dbs_" + s]["pb"] / q["test"]["off_" + s]["pb"] for q in B]); t = np.array([pb(q, "dbs_" + s) / pb(q, "off_" + s) for q in B]); lim = (.3, 1.4); x.plot(lim, lim, color="#bbbbbb", lw=1, zorder=0); x.plot(r, t, "o", color=C, ms=8, mec="white", mew=1.5); assert min(r.min(), t.min()) > lim[0] and max(r.max(), t.max()) < lim[1], (r.min(), t.min(), r.max(), t.max())
-    x.set(xlim=lim, ylim=lim, xlabel="Patient: p_beta DBS / no DBS", aspect="equal"); x.set_title(f"DBS while {n} (fitted seated only)\nr = {np.corrcoef(np.log(r), np.log(t))[0,1]:.2f}, 30 hemispheres", loc="left", fontsize=10)
+    r = np.array([q["test"]["dbs_" + s]["pb"] / q["test"]["off_" + s]["pb"] for q in B]); t = np.array([pb(q, "dbs_" + s) / pb(q, "off_" + s) for q in B]); r, t = r[r != 1], t[r != 1];  # PD30 standing: same recording twice in the published data
+    lim = (.3, 1.4); x.plot(lim, lim, color="#bbbbbb", lw=1, zorder=0); x.plot(r, t, "o", color=C, ms=8, mec="white", mew=1.5); assert min(r.min(), t.min()) > lim[0] and max(r.max(), t.max()) < lim[1], (r.min(), t.min(), r.max(), t.max())
+    x.set(xlim=lim, ylim=lim, xlabel="Patient: p_beta DBS / no DBS", aspect="equal"); x.set_title(f"DBS while {n} (fitted seated only)\nr = {np.corrcoef(np.log(r), np.log(t))[0,1]:.2f}, {len(r)} hemispheres", loc="left", fontsize=10)
 ax[1].set_ylabel("Twin: p_beta DBS / no DBS")
 for x in ax: x.spines[["top", "right"]].set_visible(False); x.grid(color="#eeeeee", lw=.8); x.set_axisbelow(True)
 fig.savefig("figures/brains.png", dpi=170)
