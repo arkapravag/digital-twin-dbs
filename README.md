@@ -134,6 +134,21 @@ half it did **not** learn on. Reward gain over no DBS, patients as the unit:
 - It chose 0 uA in 8 of 80 runs, 7 of them in the patients whose twins hardly respond to DBS (PD1, PD3, PD12); the one in PD30 was a mistake.
 - Fewer settings and a smaller zoom changed together with the repeats, so their separate effects are not known.
 
+**The same on twins that fluctuate like patients** (`scripts/39_few_fluct.py`). The DBS recordings do not show how beta fluctuates, so the twins above were
+steadier than real brains. Here each patient's twins get the fluctuation of one randomly drawn patient of the other cohort (seated, OFF). One trial is then
+noisier (SD 0.10-0.11 instead of 0.06-0.07). Same 50 settings x 20, trials and scoring:
+
+| Setting chosen by | Steady twins | Fluctuating twins | Fluctuating: minus clinical (95 % CI) |
+|---|---|---|---|
+| Controller, learning on 4 twins | +0.075 | +0.069 | +0.005 (-0.003 to +0.013) |
+| Controller, learning on 1 twin | +0.072 | +0.068 | +0.005 (-0.001 to +0.011) |
+
+- **The advantage over clinical is no longer certain.** Learning on 4 twins lost 0.006 (CI 0.002 to 0.011), about half of its lead.
+- Learning on 4 twins is no better than on 1 any more (0.000, CI -0.006 to +0.006), but it never chose 0 uA; learning on 1 twin did in 8 of 40 runs.
+- The coarse grid is now ahead of the controller on 4 twins (+0.010, CI +0.006 to +0.015, in 10 of 10 patients), with about 1.5 times its simulated time.
+- One setting for everybody (180 Hz / 500) is ahead by 0.005 (CI -0.002 to +0.012; vs learning on 1 twin +0.001 to +0.010).
+- The slow swings are still smaller than in patients, so real recordings may be harder than this.
+
 - All of the above rests on the twins' frequency and amplitude response, which is not validated in patients.
 
 ## Limits of the twins
