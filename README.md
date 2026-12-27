@@ -79,6 +79,18 @@ PD30 standing is left out (28 hemispheres standing, 30 walking): in the publishe
 The mean gain over the average patient (-8.1 points, 95 % CI -12.9 to -3.6) and from the electrode step (-3.3, CI -6.8 to -0.3) is supported; the twin
 **ties** with copying the seated effect (-0.6, CI -2.7 to +1.4). `scripts/27_dbs_stats.py`, bootstrap over patients.
 
+**Should the twin's STN signal be matched instead?** (`scripts/41_stn_site.py`). Patients are recorded in STN, but the twins match their GPi voltage to
+them. Refitting every twin on its STN voltage, same recordings and procedure, does **not** clearly help, so GPi stays the default (`site="vsn"` selects STN):
+
+| STN twins vs GPi twins | STN | GPi | Difference (95 % CI) |
+|---|---|---|---|
+| DBS effect while standing and walking, mean error | 10.7 % | **9.0 %** | +1.7 points (0.0 to +3.6) |
+| Shape of the change DBS makes to the spectrum, median r standing / walking | **0.49 / 0.38** | 0.10 / 0.22 | mean +0.22 (+0.03 to +0.41) |
+| p_beta on unseen recordings, 20 patients | | | -0.8 points (-1.4 to -0.2), STN better |
+| Beta spectrum on unseen recordings, 20 patients | | | mean r -0.14 (-0.28 to -0.02), GPi better |
+
+An STN twin's GPi output, which the closed-loop controller reads, is not constrained by the fit (without DBS it is off by 46 %, median).
+
 ## Several twins per patient, and a real controller on them
 
 **Ensembles.** 10 patients, 8 twins each, fitted while seated. The real DBS effect fell inside the range of the 8 twins in 70 / 67 / 70 % of cases
@@ -280,7 +292,7 @@ gives every STN cell the same current, so all lock to the pulses at once and p_b
 - **DBS calibration rests on one clinical setting per patient**, whose amplitude in model units is unknown (1000 uA/cm2 at 130 Hz assumed;
   the response is nearly flat above that). The dose curve, `spread`, and the frequency response are model predictions, not validated.
 - **One 1 s window is noisier than the DBS effect** (window CV 0.12-0.20 vs a 12 % drop), so controllers need to average over several windows.
-- **Observable mismatch.** Patients are recorded in STN; the twin's p_beta is from GPi voltage, as in the original code.
+- **Observable mismatch.** Patients are recorded in STN; the twin's p_beta is from GPi voltage, as in the original code. Matching STN instead was tested on version 2 and did not clearly help.
 - **Twins are less bursty** than patients (window CV 0.12 vs 0.20).
 - **6m9kB5** has tremor harmonics in the beta band; its "beta" is mostly tremor and its fits are the worst.
 - The contact pair with the strongest OFF beta peak was used in each hemisphere, chosen on the fitting recording.
