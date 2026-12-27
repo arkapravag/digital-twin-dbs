@@ -14,6 +14,7 @@ from .model import Stepper, run, stim_gains
 from .twin import NAMES, to_params, summarize, loss_terms, smooth, K_HEALTHY
 from .patient import NW, BETA, FREQ
 SPREAD = .7; DBS_FREQ, DBS_AMP, POP_RATIO = 130, 1000, .88        # clinical DBS in model units; population p_beta(DBS)/p_beta(none)
+JITTER_RHO = .05                                                   # fast state: correlation over 0.95 s
 CHUNK = 250                                                        # ms between updates of the slow state
 
 # ------------------------------------------------------------------ targets
@@ -111,6 +112,25 @@ def fit_electrode(d, dbs, pmap, positions=8, keep=6, seed0=7000):
     L = score(F, range(seed0 + 50, seed0 + 58)); p, c = F[int(np.argmin(L))]
     d["electrode"].update(position=int(p), coverage=float(c), misfit=float(L.min()), source="patient DBS recording"); return d
 
+# ------------------------------------------------------------------ fluctuations (needs only the twin and the patient's p_beta windows)
+def autocov(series, piece=40):
+    """Autocovariance (lag 0, 1) of log p_beta in consecutive 1-s windows, within pieces of `piece` windows."""
+    X = [np.log(x[i:i + piece]) for x in series for i in range(0, max(1, len(x) - piece + 1), piece)]; X = [x - x.mean() for x in X]
+    return [float(np.mean([(x[k:] * x[:len(x) - k]).mean() for x in X])) for k in (0, 1)]
+def _steady(a): d, mode, seed = a; return Brain(d).simulate([(42, mode)], seed=seed, drift=False)["p_beta"][2:]
+def fit_fluctuations(d, targets, pmap, seeds=2, seed0=500):
+    """Set the slow and fast (`jitter`) beta fluctuation of every mode so that, on top of what the circuit does by itself, 1-s p_beta varies as in the
+    patient.  Gains are properties of the model, measured by putting known fluctuations into 20 twins (scripts/38 gain): of slow variance s2 with
+    correlation rho, about .72 s2 appears at lag 0 and .72 rho s2 at lag 1; of fast variance j2, .6 and .08.  Both raise mean p_beta by about the variance
+    on top of the usual variance/2, which `bias` takes out again."""
+    d = json.loads(json.dumps(d)); M = [m for m in d["modes"] if m in targets and len(targets[m].get("pbw", ())) >= 60]
+    R = pmap(_steady, [(d, m, seed0 + s) for m in M for s in range(seeds)])
+    for i, m in enumerate(M):
+        D = d["modes"][m]["dyn"]; own = autocov(R[i * seeds:(i + 1) * seeds]); pat = autocov([np.asarray(targets[m]["pbw"])[::2]]); s2 = j2 = 0.; a, b = max(0, pat[0] - own[0]), pat[1] - own[1]
+        for _ in range(50): s2 = min(max(0., b - .08 * j2) / (.72 * D["rho"]), a / .72); j2 = max(0., a - .72 * s2) / .6
+        D.update(sd=min(s2**.5, .45), jitter=min(j2**.5, .45), bias=1.5)
+    return d
+
 # ------------------------------------------------------------------ simulation
 class Brain:
     def __init__(self, d):
@@ -155,14 +175,15 @@ class Brain:
 class Session:
     """One continuous run of the brain.  drift: let the slow beta state fluctuate as it did in the patient."""
     def __init__(self, brain, seed=0, drift=True, burn_ms=1000):
-        self.b, self.drift, self.rng = brain, drift, np.random.default_rng(50_000 + seed); self.z = self.rng.standard_normal()
+        self.b, self.drift, self.rng = brain, drift, np.random.default_rng(50_000 + seed); self.z = self.rng.standard_normal(); self.rf = np.random.default_rng(90_000 + seed); self.zf = self.rf.standard_normal()
         self.sim = Stepper(seed, stim_gain=brain.gain, r=brain.d["wiring"]); self.sim.step(brain.params(), burn_ms)
     def step(self, ms=1000, mode=None, freq=0., amp=0., x=None):
         """Advance ms.  x: impose the slow state (scalar or one value per 250 ms) instead of drifting.  p_beta: last 0.95 s."""
         w = self.b.weights(mode); D = self.b.modes[max(w, key=lambda k: abs(w[k]))]["dyn"]; k = max(1, int(round(ms / CHUNK))); O, xs = [], []
         for j in range(k):
             rho = D["rho"]**(ms / k / NW); self.z = rho * self.z + np.sqrt(1 - rho**2) * self.rng.standard_normal()
-            xx = (np.atleast_1d(x)[min(j, np.size(x) - 1)] if x is not None else (D["sd"] * self.z - D["sd"]**2 / 2 if self.drift else 0.)); xs.append(xx)
+            jit, rf = D.get("jitter", 0.), JITTER_RHO**(ms / k / NW); self.zf = rf * self.zf + np.sqrt(1 - rf**2) * self.rf.standard_normal()
+            xx = (np.atleast_1d(x)[min(j, np.size(x) - 1)] if x is not None else (D["sd"] * self.z + jit * self.zf - D.get("bias", .5) * (D["sd"]**2 + jit**2) if self.drift else 0.)); xs.append(xx)
             o = self.sim.step(self.b.params(w, xx), ms / k, freq, amp); o["dbs2"] = float(np.mean(self.sim.last_dbs**2)); O.append(o)
         out = {q: np.concatenate([o[q] for o in O]) for q in ("vgi", "vsn", "vge")}; sp = sum(o["spikes"].astype(float) for o in O)
         out.update(x=float(np.mean(xs)), i_rms=float(np.sqrt(np.mean([o["dbs2"] for o in O]))), rates_hz=dict(zip(("TH", "STN", "GPe", "GPi"), (sp / 10 / ms * 1000).tolist())), p_beta=np.nan, p_beta_rel=np.nan)

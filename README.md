@@ -34,6 +34,8 @@ s.step(1000, mode={"on_rest": .5})                                 # half-way to
 - **A mode** is a small, penalised shift of the 12 parameters. Shifts scale and add. A mode the shared brain misses by more than 15 % gets its own file, `<out>_<mode>.json`.
 - **Time:** a slow state with the amplitude and persistence measured in the patient moves the circuit along its "beta axis".
   `simulate(..., p_beta_course=(t, p_beta))` replays a recorded course instead.
+- **Fluctuation:** a second, fast state (`jitter`) adds what the circuit's own noise lacks. Both strengths are set per mode so that 1 s p_beta varies as in the
+  recording (`fit_fluctuations`), and the small rise in mean p_beta that they cause is taken out.
 - **DBS:** the measured drop in p_beta helps pick the circuit; the measured change of the whole beta spectrum then sets the electrode.
 
 ## Results on data the twins never saw
@@ -49,6 +51,18 @@ Median |log error| of p_beta. 20 patients (ds004998), fitted on the first half o
 
 Changes from OFF rest correlate r = 0.84 with the patient's. Spectrum shape r = 0.74-0.82 (patient's own halves 0.96-0.97, another patient about 0).
 Replaying a time course: r = 0.85 (5 s smoothing). Holding is so close to rest that assuming OFF rest (4.3 %) beats the fitted mode.
+
+**Fluctuation**, 20 patients, 94 patient-conditions, set on the fitted half and compared with the unseen half (`scripts/38_fluctuations.py`; the table above
+was made before this step):
+
+| | Before | With `fit_fluctuations` | Patient's own fitted half |
+|---|---|---|---|
+| SD of log p_beta, 1 s windows (patients 0.182) | 0.151, error 21 % | 0.167, error 11 % | 0.171, error 11 % |
+| Same after 5 s smoothing (patients 0.090) | 0.069, error 28 % | 0.073, error 22 % | 0.092, error 19 % |
+| Mean p_beta, bias / median error | +4.6 / 5.2 % | +1.6 / 4.1 % | +0.7 / 3.3 % |
+
+The 1 s gain is clear (mean log error -0.10, 95 % CI -0.14 to -0.06); those in slow swings (-0.034, CI -0.070 to +0.001) and mean p_beta (-0.008,
+CI -0.020 to +0.003) are not certain. Spectrum shape is unchanged.
 
 **DBS**, 30 hemispheres of 15 patients (zenodo 19371521), fitted while seated. Error of log p_beta(DBS)/p_beta(no DBS):
 
@@ -130,8 +144,7 @@ half it did **not** learn on. Reward gain over no DBS, patients as the unit:
   predicted hardly better than assuming no change. Trust total p_beta more.
 - **Amplitude and frequency response are model predictions.** Patients had one clinical setting; it is assumed to equal 130 Hz, 1000 uA/cm2.
   Closed-loop results at other settings are hypotheses, not patient-validated.
-- **Twins fluctuate a little less than patients** (1 s windows 0.15 vs 0.19; 5 s 0.08 vs 0.11). Different seeds differ by about 5 % over 30 s: average several.
-- One run reads about 2 % high on average; an extra correction step was tried and did not reduce the error.
+- **Slow swings are still too small** (5 s SD 0.073 vs 0.090 in patients). Different seeds differ by about 5 % over 30 s: average several.
 - The electrode position is an effective description fitted to the response, not anatomy. The circuit parameters are not unique either (see below).
 
 ---
@@ -241,7 +254,7 @@ gives every STN cell the same current, so all lock to the pulses at once and p_b
 
 ## Reproduce
 
-Version 2: `20` and `21` (task data), `22 fit`, `24` (electrode step), then `22 report [dir]`, `23`, `25`, `27`, `28`; twins and test runs are in `results/brains*`.
+Version 2: `20` and `21` (task data), `22 fit`, `24` (electrode step), then `22 report [dir]`, `23`, `25`, `27`, `28`, `38` (fluctuation); twins and test runs are in `results/brains*`.
 Ensembles: `30`, `32`. Controller: `31 CONTROLLER_DIR 8 4 results/mab`, the same with `results/mab_no_zero "curr_values=[102,...,5000]"` (its grid without 0), then
 `33 CONTROLLER_DIR [results dir]` and `34` (other twins vs clinical); `35 CONTROLLER_DIR 2` (both changes, about 3 h), `36`; `37 run CONTROLLER_DIR` and `37 report` (fewer settings, about 2 h).
 Version 1: `scripts/01` to `14` in order; `run_rest2.sh` and `run_controls.sh` show the exact control runs. `results/fit_main.pkl` holds the released twins.

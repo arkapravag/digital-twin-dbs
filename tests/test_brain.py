@@ -14,6 +14,7 @@ x, y = b.session(1, drift=False), b.session(1, drift=False); assert np.array_equ
 for m in b.modes: c = b.modes[m]; assert abs(b.state_for(m, c["p_beta"])) < .03 and np.all(np.diff(c["curve_logpb"]) >= 0), "slow state is centred on the patient's mean"
 z = np.random.default_rng(0).standard_normal(60000); S = np.abs(np.fft.rfft(z[:57000].reshape(-1, NW), axis=1)).mean(0); f = b.lfp(z)[1500:58500]; Q = np.abs(np.fft.rfft(f.reshape(-1, NW), axis=1)).mean(0)
 W = background(d["aperiodic"]["offset"], d["aperiodic"]["exponent"]) / (K_HEALTHY / BETA.sum()); k = (FREQ > 15) & (FREQ < 33); assert np.abs(np.log((Q / S)[k] / W[k])).max() < .15, "LFP conversion"
+q = json.loads(json.dumps(d)); q["modes"][ref]["dyn"] = dict(sd=0., rho=.5, jitter=.3); X = [np.log(Brain(x).simulate([(25, ref)], seed=2, drift=k)["p_beta"]).std() for x, k in ((q, True), (q, False))]; assert X[0] > 1.1 * X[1], "jitter adds fast fluctuation, drift=False switches it off"
 try: b.params("nonsense"); raise SystemExit("unknown mode accepted")
 except KeyError: pass
 print("brain ok")

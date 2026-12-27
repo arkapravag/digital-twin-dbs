@@ -63,17 +63,18 @@ def main():
         em = load_emulator(); pm = lambda f, J: pool.map(f, J, chunksize=4); print(f"fitting {len(names)} mode(s), {len(D)} DBS recording(s)", flush=True)
         d = fit_brain(tr, em, pm, dbs=D, log=lambda *s: print(*s, flush=True))
         if D: print("fitting the electrode to the DBS spectrum", flush=True); d = fit_electrode(d, D, pm)
+        d = fit_fluctuations(d, tr, pm)
         d.update(id=a.id, aperiodic=dict(offset=off, exponent=ex), held_out_fraction=a.holdout)
         ck = [(m, m, 0, 0, te[m]) for m in names] + [(m + " + DBS", m, a.dbs_freq, DBS_AMP, t) for (m, _), t in zip(stim, dte)]
         V = verify(d, ck, pool); d["separate_twins"] = {}
         for v in [v for v in V if not v["dbs"] and abs(np.log(v["p_beta_twin"] / tr[v["mode"]]["pb"])) > .15 and len(names) > 1]:      # judged on the fitted part
-            m = v["mode"]; print(f"{m}: not reproduced by the shared brain, fitting a separate twin", flush=True); Dm = [x for x in D if x["mode"] == m]; q = fit_brain({m: tr[m]}, em, pm, dbs=Dm); q = fit_electrode(q, Dm, pm) if Dm else q; f = str(Path(a.out).with_suffix("")) + f"_{m}.json"
+            m = v["mode"]; print(f"{m}: not reproduced by the shared brain, fitting a separate twin", flush=True); Dm = [x for x in D if x["mode"] == m]; q = fit_brain({m: tr[m]}, em, pm, dbs=Dm); q = fit_electrode(q, Dm, pm) if Dm else q; q = fit_fluctuations(q, tr, pm); f = str(Path(a.out).with_suffix("")) + f"_{m}.json"
             q.update(id=f"{a.id}:{m}", aperiodic=d["aperiodic"], held_out_fraction=a.holdout, separate_twins={}, report=verify(q, [c for c in ck if c[1] == m], pool)); Brain(q).save(f); d["separate_twins"][m] = f
         if a.ensemble:
             from pdtwin.ensemble import fit_ensemble
             print(f"building {a.ensemble} alternative twins", flush=True); E = fit_ensemble(tr, em, pm, dbs=D, size=a.ensemble, log=lambda *s: print(*s, flush=True)); W = []
             for i, q in enumerate(E):
-                q.update(id=f"{a.id}:e{i+1}", aperiodic=d["aperiodic"], held_out_fraction=a.holdout, separate_twins={}); q["report"] = verify(q, ck, pool, seeds=3); W.append([v["error_pct"] for v in q["report"]]); Brain(q).save(str(Path(a.out).with_suffix("")) + f"_e{i+1}.json")
+                q = fit_fluctuations(q, tr, pm); q.update(id=f"{a.id}:e{i+1}", aperiodic=d["aperiodic"], held_out_fraction=a.holdout, separate_twins={}); q["report"] = verify(q, ck, pool, seeds=3); W.append([v["error_pct"] for v in q["report"]]); Brain(q).save(str(Path(a.out).with_suffix("")) + f"_e{i+1}.json")
             print("p_beta error on held-out data, range over the alternative twins: " + ", ".join(f"{c[0]} {min(x):+.0f} to {max(x):+.0f}%" for c, x in zip(ck, zip(*W))))
     d["report"] = V; Brain(d).save(a.out); e = d["electrode"]
     print(f"\n{a.id}: twin vs {'held-out' if a.holdout else 'fitted'} recording\n{'condition':24s}{'patient':>9s}{'twin':>9s}{'error':>8s}{'spectrum r':>12s}{'slow swings patient/twin':>27s}")
