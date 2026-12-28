@@ -1,0 +1,22 @@
+10 patients. Gain over no DBS on unseen twins, 95% CI
+team       refit +0.0730 [+0.0175 +0.1411]  8/10 p_beta x0.879 | before +0.0786 x0.876 | chosen: median [ 152. 1020.], below 100 Hz 5% (before 22%), off 12%
+             minus clinical   refit +0.0040 [-0.0030 +0.0113]  7/10 | before +0.0016 [-0.0027 +0.0057]  5/10
+             minus everybody  refit -0.0086 [-0.0194 +0.0009]  4/10 | before -0.0092 [-0.0175 -0.0031]  1/10
+single     refit +0.0592 [+0.0056 +0.1256]  7/10 p_beta x0.897 | before +0.0747 x0.884 | chosen: median [ 137. 1020.], below 100 Hz 20% (before 50%), off 20%
+             minus clinical   refit -0.0098 [-0.0173 -0.0035]  2/10 | before -0.0024 [-0.0112 +0.0041]  6/10
+             minus everybody  refit -0.0224 [-0.0343 -0.0112]  0/10 | before -0.0131 [-0.0284 -0.0037]  1/10
+             minus team       refit -0.0138 [-0.0215 -0.0068]  1/10 | before -0.0039 [-0.0118 +0.0017]  3/10
+grid       refit +0.0779 [+0.0200 +0.1498]  8/10 p_beta x0.873 | before +0.0836 x0.876 | chosen: median [ 180. 1000.], below 100 Hz 10% (before 52%), off 5%
+             minus clinical   refit +0.0088 [-0.0002 +0.0195]  5/10 | before +0.0066 [+0.0006 +0.0130]  8/10
+             minus everybody  refit -0.0038 [-0.0154 +0.0074]  4/10 | before -0.0042 [-0.0095 -0.0002]  4/10
+             minus team       refit +0.0048 [+0.0005 +0.0095]  7/10 | before +0.0050 [-0.0002 +0.0116]  6/10
+coarse     refit +0.0818 [+0.0233 +0.1533]  8/10 p_beta x0.863 | before +0.0851 x0.871 | chosen: median [ 180. 1000.], below 100 Hz 0% (before 25%), off 0%
+             minus clinical   refit +0.0127 [+0.0029 +0.0234]  7/10 | before +0.0081 [-0.0002 +0.0171]  7/10
+             minus everybody  refit +0.0002 [-0.0085 +0.0092]  4/10 | before -0.0027 [-0.0097 +0.0020]  4/10
+             minus team       refit +0.0088 [+0.0037 +0.0138]  9/10 | before +0.0065 [-0.0000 +0.0155]  8/10
+everybody  refit +0.0816 [+0.0256 +0.1496]  8/10 p_beta x0.863 | before +0.0878 x0.868 | chosen: median [ 180. 1000.], below 100 Hz 0% (before 0%), off 0%
+             minus clinical   refit +0.0126 [+0.0032 +0.0219]  6/10 | before +0.0108 [+0.0047 +0.0186]  9/10
+             minus team       refit +0.0086 [-0.0009 +0.0194]  6/10 | before +0.0092 [+0.0031 +0.0175]  9/10
+clinical   refit +0.0691 [+0.0171 +0.1322]  7/10 p_beta x0.886 | before +0.0770 x0.873 | chosen: median [ 130. 1000.], below 100 Hz 0% (before 0%), off 0%
+low        refit +0.0206 [+0.0061 +0.0347]  8/10 p_beta x0.967 | before +0.0532 x0.925 | chosen: median [130. 250.], below 100 Hz 0% (before 0%), off 0%
+everybody's setting by round [(180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000)]
