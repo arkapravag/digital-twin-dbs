@@ -11,7 +11,7 @@ as the patient's did, and responds to DBS, so it can be used in closed loop.
 ```bash
 pip install -r requirements.txt            # also needs gcc
 python3 make_twin.py --id P01 --fs 1000 --rec off_rest=off.csv --rec on_rest=on.csv --rec off_walk=walk.csv \
-                     --dbs off_rest=off_stim.csv --out P01.json                                   # about 3 min on 4 cores
+                     --dbs off_rest=off_stim.csv --out P01.json                                   # about 10 min on 4 cores
 python3 simulate_twin.py P01.json "60:off_rest, 60:off_rest@130/1000, 60:0.5*on_rest, 60:on_rest+off_walk" --out run1
 ```
 One bipolar channel per file (.csv/.txt/.npy, >= 55 s, any unit, same contacts throughout); the first `--rec` is the reference. The last 30 % of each
@@ -36,6 +36,9 @@ s.step(1000, mode={"on_rest": .5})                                 # half-way to
   `simulate(..., p_beta_course=(t, p_beta))` replays a recorded course instead.
 - **Fluctuation:** a second, fast state (`jitter`) adds what the circuit's own noise lacks. Both strengths are set per mode so that 1 s p_beta varies as in the
   recording (`fit_fluctuations`), and the small rise in mean p_beta that they cause is taken out.
+- **Beta bursts:** a short rhythmic input to STN at the patient's beta peak, switched on in bursts whose strength, length and spacing are fitted to the
+  recording's own bursts (`fit_bursts`; needs 1.5 min of signal in the fitted part, shorter modes get the bursts of the first recording that is long enough).
+  Mean p_beta is kept. `--no-bursts` skips it, `Brain(d, bursts=False)` leaves it out of a run. Twins made earlier have none and run exactly as before.
 - **DBS:** the measured drop in p_beta helps pick the circuit; the measured change of the whole beta spectrum then sets the electrode.
 
 ## Results on data the twins never saw
@@ -78,6 +81,29 @@ PD30 standing is left out (28 hemispheres standing, 30 walking): in the publishe
 
 The mean gain over the average patient (-8.1 points, 95 % CI -12.9 to -3.6) and from the electrode step (-3.3, CI -6.8 to -0.3) is supported; the twin
 **ties** with copying the seated effect (-0.6, CI -2.7 to +1.4). `scripts/27_dbs_stats.py`, bootstrap over patients.
+
+**Beta bursts** (`scripts/42_bursts.py`, `43_bursts_dbs.py`). A burst is a stretch of at least 0.1 s of the beta-peak envelope above its own 75th percentile, a
+long one lasts at least 0.5 s. 20 patients at rest, fitted on the first half, compared with the **unseen half**:
+
+| | Patients | Twins before | Twins with bursts |
+|---|---|---|---|
+| Long bursts per minute, OFF / ON | 3.1 / 2.4 | 1.9 / 1.8 | 3.2 / 2.8 |
+| Mean burst duration, OFF / ON | 240 / 222 ms | 213 / 209 ms | 234 / 227 ms |
+| Correlation with the patient's own duration, OFF / ON | - | 0.50 / 0.47 | 0.79 / 0.73 |
+| p_beta error, median, 94 patient-conditions | - | 4.1 % | 4.2 % (mean +0.6 points, CI -0.6 to +2.0) |
+| Beta spectrum, median r | - | 0.78 | 0.82 (mean +0.04, CI +0.01 to +0.08) |
+
+Mean p_beta is now 3.2 % too high on average (1.6 % before). One patient (i4oK0F) needed no burst input. On the 30 DBS hemispheres the published data do not show the
+patients' own bursts, so each gets the statistics of a random patient of the other cohort:
+
+| | Without bursts | With bursts | Difference (95 % CI) |
+|---|---|---|---|
+| DBS effect while standing and walking (unseen), mean error | 8.7 % | 9.1 % | +0.5 points (-0.3 to +1.4) |
+| p_beta without DBS, mean error, seated (fitted) | 2.2 % | 0.9 % | -1.4 points (-2.1 to -0.8) |
+| Beta spectrum without DBS, r | 0.76 | 0.83 | +0.07 (+0.03 to +0.11) |
+
+So the DBS fit holds, though a small loss cannot be excluded. Retuning the electrode afterwards does not help (9.6 %). DBS shortens the twins' bursts a little (3.5 to 2.9 long
+ones per minute); whether it does so in these patients is not in the data.
 
 **Should the twin's STN signal be matched instead?** (`scripts/41_stn_site.py`). Patients are recorded in STN, but the twins match their GPi voltage to
 them. Refitting every twin on its STN voltage, same recordings and procedure, does **not** clearly help, so GPi stays the default (`site="vsn"` selects STN):
@@ -299,7 +325,7 @@ gives every STN cell the same current, so all lock to the pulses at once and p_b
 
 ## Reproduce
 
-Version 2: `20` and `21` (task data), `22 fit`, `24` (electrode step), then `22 report [dir]`, `23`, `25`, `27`, `28`, `38` (fluctuation); twins and test runs are in `results/brains*`.
+Version 2: `20` and `21` (task data), `22 fit`, `24` (electrode step), then `22 report [dir]`, `23`, `25`, `27`, `28`, `38` (fluctuation), `42`, `43` (bursts); twins and test runs are in `results/brains*`.
 Ensembles: `30`, `32`. Controller: `31 CONTROLLER_DIR 8 4 results/mab`, the same with `results/mab_no_zero "curr_values=[102,...,5000]"` (its grid without 0), then
 `33 CONTROLLER_DIR [results dir]` and `34` (other twins vs clinical); `35 CONTROLLER_DIR 2` (both changes, about 3 h), `36`; `37 run CONTROLLER_DIR` and `37 report` (fewer settings, about 2 h).
 Version 1: `scripts/01` to `14` in order; `run_rest2.sh` and `run_controls.sh` show the exact control runs. `results/fit_main.pkl` holds the released twins.

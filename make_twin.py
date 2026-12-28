@@ -10,7 +10,7 @@
 Files: one bipolar channel, .csv/.txt (one column) or .npy, >= 55 s, fs >= 200 Hz, same contact pair and unit throughout.
 The last 30 % of every recording is held out, and the report compares the twin with it (--holdout 0 uses everything).
 A mode the shared brain cannot reproduce gets its own twin file, <out>_<mode>.json.  Takes 2-4 minutes on 4 cores,
-plus 2-3 minutes for every recording that is long enough to fit its beta bursts (>= 90 s in the fitted part; shorter ones get
+plus 2-4 minutes for every recording that is long enough to fit its beta bursts (>= 90 s in the fitted part; shorter ones get
 the bursts of the first such recording).  --no-bursts skips that step.
 --ensemble 8 adds 8 different twins that fit the same patient: test a controller on all of them, not on one.
 """
@@ -29,12 +29,12 @@ def play(a):
     return o["p_beta"], np.mean([np.abs(np.fft.rfft(w - w.mean()))[:70] for w in v], 0)
 def listen(a): d, m, s, hz = a; return BU.stats(Brain(d).simulate([(150, m)], seed=s)["vgi"], hz)
 MIN_BURST = 1.5                                                    # minutes of signal needed to measure bursts
-def add_bursts(d, B, D, pm):
-    """B: {mode: burst statistics of the fitted part}.  Other modes get the bursts of the first one; DBS coverage is then checked again."""
+def add_bursts(d, B, pm):
+    """B: {mode: burst statistics of the fitted part}.  Other modes get the bursts of the first one.  The electrode stays as fitted
+    (retuning it afterwards did not help, scripts/43_bursts_dbs.py)."""
     T = {m: t for m, t in B.items() if m in d["modes"]}
-    if not B: return d
     if T: d = fit_bursts(d, T, pm); d = copy_bursts(d, {m: next(iter(T)) for m in d["modes"] if m not in T}, pm)
-    return fit_coverage(d, D, pm) if D and any("burst" in M for M in d["modes"].values()) else d
+    return d
 def verify(d, checks, pool, seeds=5, sec=20):
     R = pool.map(play, [(d, m, f, a, 300 + s, sec) for _, m, f, a, _ in checks for s in range(seeds)], chunksize=1); out = []
     for i, (name, m, f, a, t) in enumerate(checks):
@@ -53,7 +53,7 @@ def pairs(L, what):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); A = ap.add_argument
     A("--id", default="patient"); A("--fs", type=float, required=True); A("--rec", action="append", required=True); A("--dbs", action="append", default=[]); A("--out", default="twin.json")
-    A("--dbs-freq", type=float, default=DBS_FREQ, help="clinical DBS frequency during --dbs recordings"); A("--holdout", type=float, default=.3); A("--no-bursts", action="store_true"); A("--workers", type=int, default=4); A("--ensemble", type=int, default=0, metavar="N", help="also build N different twins that all fit this patient, <out>_e1.json ... (about 10 more minutes for 8)"); a = ap.parse_args()
+    A("--dbs-freq", type=float, default=DBS_FREQ, help="clinical DBS frequency during --dbs recordings"); A("--holdout", type=float, default=.3); A("--no-bursts", action="store_true"); A("--workers", type=int, default=4); A("--ensemble", type=int, default=0, metavar="N", help="also build N different twins that all fit this patient, <out>_e1.json ... (about 10 more minutes for 8, plus the burst step for each)"); a = ap.parse_args()
     rec, stim = pairs(a.rec, "rec"), pairs(a.dbs, "dbs"); names = [m for m, _ in rec]
     if len(set(names)) < len(names): sys.exit("each mode needs exactly one --rec")
     if len(names) > 8: sys.exit("at most 8 modes per twin")
@@ -80,19 +80,19 @@ def main():
         em = load_emulator(); pm = lambda f, J: pool.map(f, J, chunksize=4); p1 = lambda f, J: pool.map(f, J, chunksize=1); print(f"fitting {len(names)} mode(s), {len(D)} DBS recording(s)", flush=True)
         d = fit_brain(tr, em, pm, dbs=D, log=lambda *s: print(*s, flush=True))
         if D: print("fitting the electrode to the DBS spectrum", flush=True); d = fit_electrode(d, D, pm)
-        if B: print(f"fitting beta bursts ({', '.join(B)})", flush=True); d = add_bursts(d, B, D, p1)
+        if B: print(f"fitting beta bursts ({', '.join(B)})", flush=True); d = add_bursts(d, B, p1)
         d = fit_fluctuations(d, tr, pm)
         d.update(id=a.id, aperiodic=dict(offset=off, exponent=ex), held_out_fraction=a.holdout)
         ck = [(m, m, 0, 0, te[m]) for m in names] + [(m + " + DBS", m, a.dbs_freq, DBS_AMP, t) for (m, _), t in zip(stim, dte)]
         V = verify(d, ck, pool); d["separate_twins"] = {}
         for v in [v for v in V if not v["dbs"] and abs(np.log(v["p_beta_twin"] / tr[v["mode"]]["pb"])) > .15 and len(names) > 1]:      # judged on the fitted part
-            m = v["mode"]; print(f"{m}: not reproduced by the shared brain, fitting a separate twin", flush=True); Dm = [x for x in D if x["mode"] == m]; q = fit_brain({m: tr[m]}, em, pm, dbs=Dm); q = fit_electrode(q, Dm, pm) if Dm else q; q = add_bursts(q, {m: B[m]} if m in B else {}, Dm, p1); q = fit_fluctuations(q, tr, pm); f = str(Path(a.out).with_suffix("")) + f"_{m}.json"
+            m = v["mode"]; print(f"{m}: not reproduced by the shared brain, fitting a separate twin", flush=True); Dm = [x for x in D if x["mode"] == m]; q = fit_brain({m: tr[m]}, em, pm, dbs=Dm); q = fit_electrode(q, Dm, pm) if Dm else q; q = add_bursts(q, {m: B[m]} if m in B else {}, p1); q = fit_fluctuations(q, tr, pm); f = str(Path(a.out).with_suffix("")) + f"_{m}.json"
             q.update(id=f"{a.id}:{m}", aperiodic=d["aperiodic"], held_out_fraction=a.holdout, separate_twins={}, report=verify(q, [c for c in ck if c[1] == m], pool)); Brain(q).save(f); d["separate_twins"][m] = f
         if a.ensemble:
             from pdtwin.ensemble import fit_ensemble
             print(f"building {a.ensemble} alternative twins", flush=True); E = fit_ensemble(tr, em, pm, dbs=D, size=a.ensemble, log=lambda *s: print(*s, flush=True)); W = []
             for i, q in enumerate(E):
-                q = fit_fluctuations(add_bursts(q, B, D, p1), tr, pm); q.update(id=f"{a.id}:e{i+1}", aperiodic=d["aperiodic"], held_out_fraction=a.holdout, separate_twins={}); q["report"] = verify(q, ck, pool, seeds=3); W.append([v["error_pct"] for v in q["report"]]); Brain(q).save(str(Path(a.out).with_suffix("")) + f"_e{i+1}.json")
+                q = fit_fluctuations(add_bursts(q, B, p1), tr, pm); q.update(id=f"{a.id}:e{i+1}", aperiodic=d["aperiodic"], held_out_fraction=a.holdout, separate_twins={}); q["report"] = verify(q, ck, pool, seeds=3); W.append([v["error_pct"] for v in q["report"]]); Brain(q).save(str(Path(a.out).with_suffix("")) + f"_e{i+1}.json")
             print("p_beta error on held-out data, range over the alternative twins: " + ", ".join(f"{c[0]} {min(x):+.0f} to {max(x):+.0f}%" for c, x in zip(ck, zip(*W))))
         L = pool.map(listen, [(d, m, 400 + s, B[m]["hz"]) for m in Bt for s in range(2)], chunksize=1)
     d["burst_report"] = {m: dict(patient={k: float(Bt[m][k]) for k in ("rate", "long", "dur", "minutes")}, twin={k: float(np.mean([x[k] for x in L[2 * i:2 * i + 2]])) for k in ("rate", "long", "dur")}) for i, m in enumerate(Bt)}
