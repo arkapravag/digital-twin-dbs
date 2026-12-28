@@ -1,7 +1,7 @@
 """Do the twins respond to OTHER DBS settings like patients do?  The twins were fitted at one clinical setting (taken as 130 Hz, 1000 uA/cm2).  Openly published
 numbers from other patients (results/dbs_settings/published.json) give beta power at 60 / 130 / 185 Hz and at stepwise amplitudes.  Population comparison: the 30
 twins of cohort 2 against those patients.  Twin spectra are flat without beta, so patients' 1/f slope is put back before power is taken.
-usage: 45_dbs_settings.py run | report | shape"""
+usage: 45_dbs_settings.py run | report | shape [bursts|refit]"""
 import sys, glob, json, pickle; from pathlib import Path; ROOT = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(ROOT)); from multiprocessing import get_context
 import numpy as np
 from pdtwin.brain import *
@@ -13,9 +13,10 @@ def play(a):
     return np.array(r, np.float32)
 def run():
     with get_context("spawn").Pool(4) as pool:
-        for w, pat in (("plain", "results/brains_refined/c2_*.pkl"), ("bursts", "results/brains_burst/c2_*.pkl")):
+        for w, pat in (("plain", "results/brains_refined/c2_*.pkl"), ("bursts", "results/brains_burst/c2_*.pkl"), ("refit", "results/brains_response/c2_*.pkl")):
             g = OUT / f"twins_{w}.pkl"
             if g.exists(): continue
+            if w == "refit" and len(glob.glob(str(ROOT / pat))) < 30: continue
             D = []
             for f in sorted(glob.glob(str(ROOT / pat))):
                 z = pickle.load(open(f, "rb")); d = z["twin"]
@@ -28,7 +29,7 @@ def report():
     S = P["stanford2015"]; g = np.array(S["freq_hz"]); q = (g >= 13) & (g <= 35); lr = lambda k: np.array([np.log10(np.mean(np.array(v[k])[q]) / np.mean(np.array(v["base"])[q])) for v in S["spectra"].values()]); p130, p60 = lr("d130"), lr("d60")
     bs = lambda x, n=5000: (lambda m: f"{x.mean():+.3f} [{np.percentile(m,2.5):+.3f} {np.percentile(m,97.5):+.3f}]")(x[np.random.default_rng(0).integers(0, len(x), (n, len(x)))].mean(1)); print("log10 beta power (13-35 Hz), DBS / no DBS;  mean [95% CI over hemispheres]")
     print(f" patients, traced: 130 Hz 2 V {bs(p130)} (table {S['table1_beta_log10']['130Hz 2V']}) | 60 Hz 2 V {bs(p60)} (table {S['table1_beta_log10']['60Hz 2V']}) | 60 worse than 130 in {np.sum(p60>p130)}/14, 60 above no DBS in {np.sum(p60>0)}/14")
-    for w in ("plain", "bursts"):
+    for w in ("plain", "bursts", "refit"):
         g = OUT / f"twins_{w}.pkl"
         if not g.exists(): continue
         z = pickle.load(open(g, "rb")); X = z["spec"]; ix = {s: i for i, s in enumerate(z["settings"])}
@@ -42,13 +43,13 @@ def shape():
     """Amplitude: share of the clinical effect (log beta power) already present at half the clinical amplitude, and best conversion from V or mA to model units."""
     P = json.load(open(OUT / "published.json")); f = FREQ[:70]; W = np.where(f > 0, np.maximum(f, 1.)**-EXP, 0) * BETA[:70]; B, L, S = (P[k] for k in ("berlin2022", "london2011", "stanford2012"))
     pat = dict(berlin=(130, np.array(B["mA"][1:]), np.log(np.array(B["beta"][1:]) / B["beta"][0])), london=(130, np.array(L["V"]), np.log(np.array(L["peak_pct"]) / 100)), stanford185=(185, np.array(S["V"]), np.array(S["dB"]) / 10 * np.log(10)))
-    z = pickle.load(open(OUT / "twins_bursts.pkl", "rb")); X = (z["spec"][:, :, 1] * W).sum(-1); ix = {s: i for i, s in enumerate(z["settings"])}; rng = np.random.default_rng(0); C = {}
+    which = sys.argv[2] if len(sys.argv) > 2 else "bursts"; z = pickle.load(open(OUT / f"twins_{which}.pkl", "rb")); X = (z["spec"][:, :, 1] * W).sum(-1); ix = {s: i for i, s in enumerate(z["settings"])}; rng = np.random.default_rng(0); C = {}
     for hz in (130, 185):
         A = [a for h, a in ix if h == hz and a]; E = np.log(X[:, [ix[hz, a] for a in A]] / X[:, [0]]); C[hz] = (np.r_[0, A], np.r_[0, E.mean(0)]); b = E[rng.integers(0, len(E), (4000, len(E)))].mean(1); r = b[:, A.index(500)] / b[:, A.index(1000)]; print(f"twins {hz} Hz: effect at 500 / effect at 1000 = {E.mean(0)[A.index(500)]/E.mean(0)[A.index(1000)]:.2f} [{np.percentile(r,2.5):.2f} {np.percentile(r,97.5):.2f}], at 1500 / at 1000 = {E.mean(0)[A.index(1500)]/E.mean(0)[A.index(1000)]:.2f}")
     for n, (hz, v, e) in pat.items():
         i = lambda x: np.interp(x, np.r_[0, v], np.r_[0, e]); best = min(((((e - (g := (e @ (t := np.interp(v * k, *C[hz]))) / (t @ t)) * t)**2).sum() / ((e - e.mean())**2).sum(), k, g) for k in np.arange(50, 1001, 25)))
         same = np.interp(v * 500, *C[hz]); print(f"patients {n}: effect at 1 / effect at 2 (V or mA) = {i(1)/i(2):.2f}, at 3 / at 2 = {i(min(3, v[-1]))/i(2):.2f} | best conversion 1 V or mA = {best[1]:.0f} uA/cm2, effect x{best[2]:.1f}, unexplained {best[0]:.0%} (with 500: x{(e@same)/(same@same):.1f}, {((e-(e@same)/(same@same)*same)**2).sum()/((e-e.mean())**2).sum():.0%})")
     S = P["stanford2015"]; g = np.array(S["freq_hz"]); q = (g >= 13) & (g <= 35); p = np.array([np.log10(np.mean(np.array(v["d60"])[q]) / np.mean(np.array(v["base"])[q])) for v in S["spectra"].values()]); t = np.log10(X[:, ix[60, 1000]] / X[:, 0]); d = p[rng.integers(0, 14, (5000, 14))].mean(1) - t[rng.integers(0, len(t), (5000, len(t)))].mean(1); print(f"60 Hz, patients - twins, log10 beta power: {p.mean()-t.mean():+.2f} [{np.percentile(d,2.5):+.2f} {np.percentile(d,97.5):+.2f}]")
-    R = [pickle.load(open(f, "rb")) for f in glob.glob(str(ROOT / "results/mab_burst/r*.pkl"))]
+    R = [pickle.load(open(f, "rb")) for f in glob.glob(str(ROOT / ('results/mab_burst/r*.pkl' if which == 'bursts' else 'results/mab_response/r*.pkl')))]
     for n in ("team", "single", "grid", "coarse"): a = [x["arms"][i] for x in R for i, m in enumerate(x["names"]) if m.startswith(n)]; a = [x for x in a if x[1]]; print(f"{n}: {len(a)} choices with DBS, below 100 Hz {np.mean([x[0]<100 for x in a]):.0%}, at most 510 uA/cm2 {np.mean([x[1]<=510 for x in a]):.0%}")
 if __name__ == "__main__": dict(run=run, report=report, shape=shape)[sys.argv[1]]()

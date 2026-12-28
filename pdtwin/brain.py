@@ -19,6 +19,12 @@ JITTER_RHO = .05                                                   # fast state:
 K_SITE = dict(vgi=K_HEALTHY, vsn=266600.)                          # p_beta of the unmodified model at pd = 0, read in GPi / in STN
 CHUNK = 250                                                        # ms between updates of the slow state
 
+# ------------------------------------------------------------------ how DBS settings other than the clinical one act (scripts/46)
+def drive_gain(resp, freq, amp):
+    """Factor on the input that reaches the STN (noise and bursts) during DBS: 1 + drive at 60 Hz and full amplitude, fading on both sides of 60 Hz."""
+    if not resp or not freq or not amp: return 1.
+    return 1 + resp["drive"] * np.exp(-.5 * (np.log(freq / 60) / resp["width"])**2) * (1 - np.exp(-(amp / 500)**2))
+
 # ------------------------------------------------------------------ targets
 def dynamics(pbw):
     """Split window-to-window variance of log p_beta into a slow AR(1) state (sd, rho per 0.95 s) and fast noise."""
@@ -173,7 +179,7 @@ def fit_coverage(d, dbs, pmap, seeds=8, seconds=20, seed0=970):
 class Brain:
     def __init__(self, d, bursts=True):
         self.d = d; self.bursts = bursts          # bursts=False: leave out the burst input of twins that have one
-        self.u, self.modes = np.array(d["u"]), d["modes"]; e = d["electrode"]; self.gain = stim_gains(e["coverage"], e["spread"], e["position"])
+        self.u, self.modes = np.array(d["u"]), d["modes"]; e = d["electrode"]; self.resp = e.get("response"); self.gain = stim_gains(e["coverage"], e["spread"], e["position"]) * (self.resp["scale"] if self.resp else 1.)
     @classmethod
     def load(cls, path):
         d = json.load(open(path))
@@ -225,7 +231,9 @@ class Session:
             jit, rf = D.get("jitter", 0.), JITTER_RHO**(ms / k / NW); self.zf = rf * self.zf + np.sqrt(1 - rf**2) * self.rf.standard_normal()
             xx = (np.atleast_1d(x)[min(j, np.size(x) - 1)] if x is not None else (D["sd"] * self.z + jit * self.zf - D.get("bias", .5) * (D["sd"]**2 + jit**2) if self.drift else 0.)); xs.append(xx)
             bu = self.b.modes[max(w, key=lambda k: abs(w[k]))].get("burst") if self.b.bursts else None; cx = self.train.step(bu, int(round(ms / k * 100))) if bu else None
-            o = self.sim.step(self.b.params(w, xx + (bu["x0"] if bu else 0.)), ms / k, freq, amp, cx=cx); o["dbs2"] = float(np.mean(self.sim.last_dbs**2)); O.append(o)
+            p = self.b.params(w, xx + (bu["x0"] if bu else 0.)); g = drive_gain(self.b.resp, freq, amp)
+            if g != 1: p["noise_sd"] *= g; cx = None if cx is None else cx * g
+            o = self.sim.step(p, ms / k, freq, amp, cx=cx); o["dbs2"] = float(np.mean(self.sim.last_dbs**2)); O.append(o)
         out = {q: np.concatenate([o[q] for o in O]) for q in ("vgi", "vsn", "vge")}; sp = sum(o["spikes"].astype(float) for o in O)
         out.update(x=float(np.mean(xs)), i_rms=float(np.sqrt(np.mean([o["dbs2"] for o in O]))), rates_hz=dict(zip(("TH", "STN", "GPe", "GPi"), (sp / 10 / ms * 1000).tolist())), p_beta=np.nan, p_beta_rel=np.nan, p_beta_lfp=np.nan)
         if len(out["vgi"]) >= NW:
