@@ -225,6 +225,27 @@ before, and the electrode is reset so that each twin keeps its own DBS effect. S
 
 - All of the above rests on the twins' frequency and amplitude response, which is not validated in patients.
 
+## Other DBS settings: what the twins get wrong
+
+`scripts/45_dbs_settings.py`. No openly downloadable recordings with beta at several DBS settings per patient were found (searched in December 2026). Four open-access papers print usable numbers for **other** patients (`results/dbs_settings/published.json`), so this compares groups, not individuals:
+30 bursty twins, with the patients' 1/f slope put back, against the papers.
+
+| Beta power, DBS / no DBS | Patients | Twins (GPi) |
+|---|---|---|
+| 130 Hz, 2 V vs 1000 uA/cm2 (Blumenfeld 2015, 14 hemispheres, spectra traced from the figure) | x0.43 | x0.71 |
+| **60 Hz**, same amplitude (same hemispheres) | **x1.26, a rise** (CI 1.00 to 1.61) | **x0.78, a fall** (CI 0.71 to 0.84) |
+| 60 Hz worse than 130 Hz | 14 of 14 hemispheres | 21 of 30 |
+| Share of the effect at 2 V or 2 mA already present at half of it (twins: 500 vs 1000) | 7 % / 49 % at 130 Hz, 29 % at 185 Hz | 78 % / 78 % (CI 60-93 %) |
+
+Amplitude data: Eusebio 2011 (25 sides, 1-3.5 V), Feldmann 2022 (10 hemispheres, 0.5-2.5 mA), Whitmer 2012 (13 hemispheres, 185 Hz, 0.25-3 V).
+
+- **60 Hz is wrong in the twins** (difference 0.21 in log10 power, CI 0.11 to 0.32), also in their STN signal. Settings below 100 Hz are therefore rated too well; on the
+  bursty twins 21-54 % of the searches' choices were below 100 Hz. A 2026 preprint (abstract only) reports that low-frequency DBS weakens 15-23 Hz, so patients may differ too.
+- **The amplitude curve fits only with another conversion.** If 1 V or 1 mA is 125-325 uA/cm2 instead of the assumed 500, its shape matches all three papers (2-5 % or less
+  unexplained), but the patients' effect is 1.8-4 times deeper. So 500 uA/cm2 may simply be an ordinary clinical amplitude: that 180 Hz / 500 beats 130 Hz / 1000 in the twins
+  does **not** show that a patient's amplitude could be halved.
+- **180 vs 130 Hz stays untested:** no open source compares them within patients.
+
 ## Limits of the twins
 
 - **Beta band only.** Nothing outside 13-35 Hz, no symptoms, no behaviour. "Behaves like the patient" means p_beta, beta spectrum, and its fluctuation.
@@ -232,7 +253,7 @@ before, and the electrode is reset so that each twin keeps its own DBS effect. S
 - **The beta spectrum during DBS is weaker than without it** (r = 0.63-0.66 vs 0.75-0.82), and the change DBS makes to its shape is
   predicted hardly better than assuming no change. Trust total p_beta more.
 - **Amplitude and frequency response are model predictions.** Patients had one clinical setting; it is assumed to equal 130 Hz, 1000 uA/cm2.
-  Closed-loop results at other settings are hypotheses, not patient-validated.
+  Closed-loop results at other settings are hypotheses, and at 60 Hz the twins contradict published recordings (section above).
 - **Slow swings are still too small** (5 s SD 0.073 vs 0.090 in patients). Different seeds differ by about 5 % over 30 s: average several.
 - The electrode position is an effective description fitted to the response, not anatomy. The circuit parameters are not unique either (see below).
 
@@ -343,7 +364,7 @@ gives every STN cell the same current, so all lock to the pulses at once and p_b
 
 ## Reproduce
 
-Version 2: `20` and `21` (task data), `22 fit`, `24` (electrode step), then `22 report [dir]`, `23`, `25`, `27`, `28`, `38` (fluctuation), `42`, `43` (bursts); twins and test runs are in `results/brains*`.
+Version 2: `20` and `21` (task data), `22 fit`, `24` (electrode step), then `22 report [dir]`, `23`, `25`, `27`, `28`, `38` (fluctuation), `42`, `43` (bursts), `45` (other DBS settings); twins and test runs are in `results/brains*`.
 Ensembles: `30`, `32`. Controller: `31 CONTROLLER_DIR 8 4 results/mab`, the same with `results/mab_no_zero "curr_values=[102,...,5000]"` (its grid without 0), then
 `33 CONTROLLER_DIR [results dir]` and `34` (other twins vs clinical); `35 CONTROLLER_DIR 2` (both changes, about 3 h), `36`; `37 run CONTROLLER_DIR` and `37 report` (fewer settings, about 2 h); `44 run CONTROLLER_DIR` and `44 report` (bursty twins, about 5 h).
 Version 1: `scripts/01` to `14` in order; `run_rest2.sh` and `run_controls.sh` show the exact control runs. `results/fit_main.pkl` holds the released twins.
