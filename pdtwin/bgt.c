@@ -33,12 +33,13 @@ static double gauss(R*r){ if(r->has){r->has=0;return r->z;} double a=sqrt(-2*log
  * out_* length T/dec: population means averaged over blocks of dec steps (out_syn: sampled).
  * full: optional T*4*N voltages.
  * sg[N]: per-cell multiplier of the DBS current in STN (all 1 = original model).
+ * cx: optional extra current common to all STN cells, length T (cortical beta bursts); NULL = none.
  * state: optional buffer of BGT_NSTATE doubles; state[0]!=0 on entry resumes from it; it is always updated on
  * exit, and in this mode exactly T steps are taken (chunked runs reproduce one long run). */
 #define NARR 27
 #define BGT_NSTATE (5+NARR*N)
 int bgt_run(const P*p,int T,double dt,const double*v0,const double*r_,const double*Istim,const double*dbs,
-            uint64_t seed,int dec,float*out_gi,float*out_sn,float*out_ge,float*out_syn,float*spk,double*full,double*state,const double*sg_){
+            uint64_t seed,int dec,float*out_gi,float*out_sn,float*out_ge,float*out_syn,float*spk,double*full,double*state,const double*sg_,const double*cx){
   double r[L]={0},sg[L]={0};CP(r,r_);CP(sg,sg_);
   double V1[L]={0},V2[L]={0},V3[L]={0},V4[L]={0},S2[L]={0},S3[L]={0},S4[L]={0},Z2[L]={0},Z4[L]={0},CA2[L]={0},CA3[L]={0},CA4[L]={0};
   double N2[L]={0},N3[L]={0},N4[L]={0},H1[L]={0},H2[L]={0},H3[L]={0},H4[L]={0},R1[L]={0},R2[L]={0},R3[L]={0},R4[L]={0},C2[L]={0},ou[L]={0},ouS=0;
@@ -63,7 +64,7 @@ int bgt_run(const P*p,int T,double dt,const double*v0,const double*r_,const doub
     if(p->noise_sd>0&&(i+t0)%nd==0){g.has=0;ouS=ouS*ea+eb*gauss(&g);for(int k=0;k<N;k++)ou[k]=ou[k]*ea+eb*gauss(&g);}
     double S21[L]={0},S31[L]={0},S32[L]={0};
     for(int k=0;k<N;k++){S21[k]=S2[(k+N-1)%N];S31[k]=S3[(k+1)%N];S32[k]=S3[(k+N-2)%N];}
-    double W1[L]={0},W2[L]={0},W3[L]={0},W4[L]={0}; const double Is=Istim[state?i:i+1],Id=dbs[i];
+    double W1[L]={0},W2[L]={0},W3[L]={0},W4[L]={0}; const double Is=Istim[state?i:i+1],Id=dbs[i],Ix=cx?cx[i]:0;
     F(k){ /* thalamus */
       double V=V1[k],m=SG(-(V+37)/7),h=SG((V+41)/4),pp=SG(-(V+60)/6.2),rr=SG((V+84)/4);
       double th=1/(0.128*vexp(-(V+46)/18)+4*SG(-(V+23)/5)),tr=0.15*(28+vexp(-(V+25)/10.5));
@@ -76,7 +77,7 @@ int bgt_run(const P*p,int T,double dt,const double*v0,const double*r_,const doub
       double n4=N2[k]*N2[k];n4*=n4;
       double It=p->gt_stn*a*a*a*b*b*(V-140),Ica=p->gca_stn*C2[k]*C2[k]*(V-140);
       double I=2.25*(V+60)+45*n4*(V+80)+37*m*m*m*H2[k]*(V-55)+It+Ica+p->gahp_stn*(V+80)*CA2[k]/(CA2[k]+15)+0.5*p->g_gesn*(V+85)*(S3[k]+S31[k]);
-      W2[k]=V+dt*(-I+p->I_stn+Id*sg[k]+sh*ouS+ind*ou[k]);
+      W2[k]=V+dt*(-I+p->I_stn+Id*sg[k]+sh*ouS+ind*ou[k]+Ix);
       N2[k]+=dt*0.75*(n-N2[k])/tn;H2[k]+=dt*0.75*(h-H2[k])/th;R2[k]+=dt*0.2*(rr-R2[k])/tr;
       CA2[k]+=dt*3.75e-5*(-Ica-It-22.5*CA2[k]);C2[k]+=dt*0.08*(c-C2[k])/tc;}
     double SN[L]={0},GE[L]={0};F(k){SN[k]=S2[k]+S21[k];}

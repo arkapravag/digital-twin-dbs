@@ -13,6 +13,7 @@ import numpy as np
 from .model import Stepper, run, stim_gains
 from .twin import NAMES, to_params, summarize, loss_terms, smooth, K_HEALTHY
 from .patient import NW, BETA, FREQ
+from . import bursts as BU
 SPREAD = .7; DBS_FREQ, DBS_AMP, POP_RATIO = 130, 1000, .88        # clinical DBS in model units; population p_beta(DBS)/p_beta(none)
 JITTER_RHO = .05                                                   # fast state: correlation over 0.95 s
 K_SITE = dict(vgi=K_HEALTHY, vsn=266600.)                          # p_beta of the unmodified model at pd = 0, read in GPi / in STN
@@ -136,10 +137,43 @@ def fit_fluctuations(d, targets, pmap, seeds=2, seed0=500):
         D.update(sd=min(s2**.5, .45), jitter=min(j2**.5, .45), bias=1.5)
     return d
 
+# ------------------------------------------------------------------ bursts (needs the twin and, per mode, the patient's burst statistics)
+def _burst(a):
+    d, mode, seed, T, hz = a; o = Brain(d).simulate([(T, mode)], seed=seed); v = o["vgi" if d.get("site", "vgi") == "vgi" else "vsn"].astype(float); return BU.stats(v, hz), float(np.log(o["p_beta_lfp"].mean()))
+def fit_bursts(d, targets, pmap, seconds=150, keep=4, seed0=900):
+    """Add a rhythmic STN input in bursts at the patient's beta peak, so that beta bursts are as long, frequent and variable as in the patient.
+    targets: {mode: bursts.stats(...) of the patient + hz}.  Mean p_beta is kept (x0).  Run fit_fluctuations afterwards: it adds what is still missing in 1-s p_beta."""
+    d = json.loads(json.dumps(d))
+    for m, t in targets.items():
+        M = d["modes"][m]; M["dyn"]["jitter"] = 0.; x, y = np.array(M["curve_x"]), np.array(M["curve_logpb"]); want = np.log(M["p_beta"])
+        def tw(a, L, g, x0): e = {**d, "modes": {**d["modes"], m: {**M, "burst": dict(hz=t["hz"], amp=a, dur=L, gap=g, x0=x0)}}}; return e
+        def go(C, seeds, T): R = pmap(_burst, [(tw(*c), m, s, T, t["hz"]) for c in C for s in seeds]); n = len(seeds); return [({k: np.mean([r[0][k] for r in R[i * n:][:n]], 0) for k in R[0][0]}, np.mean([r[1] for r in R[i * n:][:n]])) for i in range(len(C))]
+        move = lambda x0, l: float(np.clip(x0 + .8 * (np.interp(want, y, x) - np.interp(l, y, x)), -.4, .4))
+        C = [(0., .5, 2., 0.)] + [(a, L, g, 0.) for a in (3., 6., 9., 13.) for L, g in ((.35, .8), (.35, 2.5), (.7, 1.5), (.7, 5.), (1.2, 3.))]; R = go(C, [seed0], 100); i = np.argsort([BU.misfit(r[0], t) for r in R])[:keep]
+        C = [(*C[j][:3], move(0., R[j][1])) for j in i]; C += [(a * f, L, g, x0) for a, L, g, x0 in C[:1] for f in (.8, 1.25) if a]; R = go(C, [seed0 + 1, seed0 + 2, seed0 + 3], seconds); j = int(np.argmin([BU.misfit(r[0], t) for r in R])); a, L, g, x0 = C[j]
+        if a: M["burst"] = dict(hz=float(t["hz"]), amp=a, dur=L, gap=g, x0=move(x0, R[j][1]), misfit=float(BU.misfit(R[j][0], t)))
+    return d
+def copy_bursts(d, pairs, pmap, seconds=60, seeds=4, hz={}):
+    """Give modes without a continuous recording the bursts of another one, {to: from}, at their own peak if in `hz`; mean p_beta is kept."""
+    d = json.loads(json.dumps(d)); P = {b: a for b, a in pairs.items() if "burst" in d["modes"][a]}
+    for b, a in P.items(): d["modes"][b]["burst"] = dict(d["modes"][a]["burst"], hz=float(hz.get(b, d["modes"][a]["burst"]["hz"]))); d["modes"][b]["dyn"]["jitter"] = 0.
+    R = pmap(_burst, [(d, m, 950 + s, seconds, d["modes"][m]["burst"]["hz"]) for m in P for s in range(seeds)])
+    for i, m in enumerate(P): M = d["modes"][m]; l = np.mean([r[1] for r in R[i * seeds:][:seeds]]); f = lambda q: np.interp(q, M["curve_logpb"], M["curve_x"]); B = M["burst"]; B["x0"] = float(np.clip(B["x0"] + .8 * (f(np.log(M["p_beta"])) - f(l)), -.4, .4))
+    return d
+def _mean(a): d, mode, f, amp, seed, T = a; return float(np.log(Brain(d).simulate([(2, mode, f, amp), (T, mode, f, amp)], seed=seed, drift=False)["p_beta_lfp"][2:].mean()))
+def fit_coverage(d, dbs, pmap, seeds=8, seconds=20, seed0=970):
+    """How many STN cells DBS must reach so that p_beta(DBS)/p_beta(none) is right with everything else the twin now contains (bursts change it a little).
+    dbs: [dict(mode, ratio, freq, amp)].  The electrode position stays."""
+    d = json.loads(json.dumps(d)); c0 = d["electrode"]["coverage"]; C = np.unique(np.clip(c0 * np.array([.4, .6, .8, 1., 1.25, 1.6]), .03, 1).round(3)); at = lambda c: {**d, "electrode": {**d["electrode"], "coverage": float(c)}}; dbs = [{**dict(freq=DBS_FREQ, amp=DBS_AMP), **x} for x in dbs]
+    R = np.array(pmap(_mean, [(at(C[0] if k is None else k), x["mode"], *((0, 0) if k is None else (x["freq"], x["amp"])), seed0 + s, seconds) for x in dbs for k in (None, *C) for s in range(seeds)])).reshape(len(dbs), len(C) + 1, seeds).mean(-1); e = R[:, 1:] - R[:, :1]; want = np.log([x["ratio"] for x in dbs])
+    F = np.linspace(C[0], C[-1], 200); L = sum((np.polyval(np.polyfit(np.log(C), y, min(2, len(C) - 1)), np.log(F)) - w)**2 for y, w in zip(e, want)) + 1e-4 * np.log(F / c0)**2
+    d["electrode"].update(coverage=float(F[L.argmin()].round(3)), coverage_without_bursts=c0); return d
+
 # ------------------------------------------------------------------ simulation
 class Brain:
-    def __init__(self, d):
-        self.d = d; self.u, self.modes = np.array(d["u"]), d["modes"]; e = d["electrode"]; self.gain = stim_gains(e["coverage"], e["spread"], e["position"])
+    def __init__(self, d, bursts=True):
+        self.d = d; self.bursts = bursts          # bursts=False: leave out the burst input of twins that have one
+        self.u, self.modes = np.array(d["u"]), d["modes"]; e = d["electrode"]; self.gain = stim_gains(e["coverage"], e["spread"], e["position"])
     @classmethod
     def load(cls, path):
         d = json.load(open(path))
@@ -180,7 +214,7 @@ class Brain:
 class Session:
     """One continuous run of the brain.  drift: let the slow beta state fluctuate as it did in the patient."""
     def __init__(self, brain, seed=0, drift=True, burn_ms=1000):
-        self.b, self.drift, self.rng = brain, drift, np.random.default_rng(50_000 + seed); self.z = self.rng.standard_normal(); self.rf = np.random.default_rng(90_000 + seed); self.zf = self.rf.standard_normal()
+        self.b, self.drift, self.rng = brain, drift, np.random.default_rng(50_000 + seed); self.z = self.rng.standard_normal(); self.rf = np.random.default_rng(90_000 + seed); self.zf = self.rf.standard_normal(); self.train = BU.Train(130_000 + seed)
         self.sim = Stepper(seed, stim_gain=brain.gain, r=brain.d["wiring"]); self.sim.step(brain.params(), burn_ms)
     def step(self, ms=1000, mode=None, freq=0., amp=0., x=None):
         """Advance ms.  x: impose the slow state (scalar or one value per 250 ms) instead of drifting.  p_beta: GPi, last 0.95 s; p_beta_lfp: the same at the
@@ -190,7 +224,8 @@ class Session:
             rho = D["rho"]**(ms / k / NW); self.z = rho * self.z + np.sqrt(1 - rho**2) * self.rng.standard_normal()
             jit, rf = D.get("jitter", 0.), JITTER_RHO**(ms / k / NW); self.zf = rf * self.zf + np.sqrt(1 - rf**2) * self.rf.standard_normal()
             xx = (np.atleast_1d(x)[min(j, np.size(x) - 1)] if x is not None else (D["sd"] * self.z + jit * self.zf - D.get("bias", .5) * (D["sd"]**2 + jit**2) if self.drift else 0.)); xs.append(xx)
-            o = self.sim.step(self.b.params(w, xx), ms / k, freq, amp); o["dbs2"] = float(np.mean(self.sim.last_dbs**2)); O.append(o)
+            bu = self.b.modes[max(w, key=lambda k: abs(w[k]))].get("burst") if self.b.bursts else None; cx = self.train.step(bu, int(round(ms / k * 100))) if bu else None
+            o = self.sim.step(self.b.params(w, xx + (bu["x0"] if bu else 0.)), ms / k, freq, amp, cx=cx); o["dbs2"] = float(np.mean(self.sim.last_dbs**2)); O.append(o)
         out = {q: np.concatenate([o[q] for o in O]) for q in ("vgi", "vsn", "vge")}; sp = sum(o["spikes"].astype(float) for o in O)
         out.update(x=float(np.mean(xs)), i_rms=float(np.sqrt(np.mean([o["dbs2"] for o in O]))), rates_hz=dict(zip(("TH", "STN", "GPe", "GPi"), (sp / 10 / ms * 1000).tolist())), p_beta=np.nan, p_beta_rel=np.nan, p_beta_lfp=np.nan)
         if len(out["vgi"]) >= NW:
