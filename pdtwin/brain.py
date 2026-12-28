@@ -20,6 +20,7 @@ K_SITE = dict(vgi=K_HEALTHY, vsn=266600.)                          # p_beta of t
 CHUNK = 250                                                        # ms between updates of the slow state
 
 # ------------------------------------------------------------------ how DBS settings other than the clinical one act (scripts/46)
+RESPONSE = dict(scale=.6, drive=1.14, width=.32)                    # shared by all patients, fitted to published recordings (scripts/46)
 def drive_gain(resp, freq, amp):
     """Factor on the input that reaches the STN (noise and bursts) during DBS: 1 + drive at 60 Hz and full amplitude, fading on both sides of 60 Hz."""
     if not resp or not freq or not amp: return 1.
@@ -174,6 +175,13 @@ def fit_coverage(d, dbs, pmap, seeds=8, seconds=20, seed0=970):
     R = np.array(pmap(_mean, [(at(C[0] if k is None else k), x["mode"], *((0, 0) if k is None else (x["freq"], x["amp"])), seed0 + s, seconds) for x in dbs for k in (None, *C) for s in range(seeds)])).reshape(len(dbs), len(C) + 1, seeds).mean(-1); e = R[:, 1:] - R[:, :1]; want = np.log([x["ratio"] for x in dbs])
     F = np.linspace(C[0], C[-1], 200); L = sum((np.polyval(np.polyfit(np.log(C), y, min(2, len(C) - 1)), np.log(F)) - w)**2 for y, w in zip(e, want)) + 1e-4 * np.log(F / c0)**2
     d["electrode"].update(coverage=float(F[L.argmin()].round(3)), coverage_without_bursts=c0); return d
+
+def fit_response(d, dbs, pmap, response=RESPONSE):
+    """Give the twin the response to DBS settings seen in published recordings, then the coverage that restores the patient's own DBS effect.
+    dbs: [dict(mode, ratio, freq, amp)]; empty = population effect."""
+    d = json.loads(json.dumps(d)); e = d["electrode"]; e.update(response=dict(response), coverage=float(np.clip(e["coverage"] * 1.5, .03, 1))); dbs = [{k: x[k] for k in ("mode", "ratio", "freq", "amp") if k in x} for x in dbs] or [dict(mode=d["reference"], ratio=POP_RATIO)]
+    for _ in range(2): d = fit_coverage(d, dbs, pmap); d["electrode"].pop("coverage_without_bursts", None)
+    return d
 
 # ------------------------------------------------------------------ simulation
 class Brain:
