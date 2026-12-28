@@ -93,7 +93,8 @@ long one lasts at least 0.5 s. 20 patients at rest, fitted on the first half, co
 | p_beta error, median, 94 patient-conditions | - | 4.1 % | 4.2 % (mean +0.6 points, CI -0.6 to +2.0) |
 | Beta spectrum, median r | - | 0.78 | 0.82 (mean +0.04, CI +0.01 to +0.08) |
 
-Mean p_beta is now 3.2 % too high on average (1.6 % before). One patient (i4oK0F) needed no burst input. On the 30 DBS hemispheres the published data do not show the
+How many long bursts a patient has depends on the exact band: centred on the peak of the recording itself instead of the fitted one, whole OFF recordings give
+3.4 per minute, twins 1.9 before and 3.0 with bursts. Mean p_beta is now 3.2 % too high on average (1.6 % before). One patient (i4oK0F) needed no burst input. On the 30 DBS hemispheres the published data do not show the
 patients' own bursts, so each gets the statistics of a random patient of the other cohort:
 
 | | Without bursts | With bursts | Difference (95 % CI) |
@@ -204,6 +205,23 @@ and reward. Gain on unseen twins:
 - The order of the trials makes no clear difference (0.000, CI -0.007 to +0.007), nor does the zoom: the best setting the controller measured anywhere scores
   no better than its zoomed choice (-0.002, CI -0.013 to +0.007), and stopping after its first 1000 trials about the same (-0.003, CI -0.007 to +0.001).
 - No search beats one setting for everybody (180 Hz / 500) with certainty (grid +0.001, CI -0.006 to +0.008).
+
+**The same on twins with beta bursts** (`scripts/44_bursty_mab.py`). Each patient's 8 twins get the burst statistics and fluctuation of the same donor patient as
+before, and the electrode is reset so that each twin keeps its own DBS effect. Same trials, and all settings scored again on the bursty twins:
+
+| Setting chosen by | Gain, before | Gain, bursty | Bursty: minus clinical (95 % CI) |
+|---|---|---|---|
+| Controller, learning on 4 twins | +0.069 | +0.079 | +0.002 (-0.003 to +0.006) |
+| Controller, learning on 1 twin | +0.068 | +0.075 | -0.002 (-0.011 to +0.004) |
+| Grid, 24 settings + off, order mixed | +0.075 | +0.084 | +0.007 (+0.001 to +0.013) |
+| One setting for everybody, 180 Hz / 500 | +0.074 | +0.088 | +0.011 (+0.005 to +0.019) |
+| Clinical 130 Hz / 1000 | +0.064 | +0.077 | - |
+
+- The controller still finds settings that beat no DBS in 10 of 10 patients (p_beta x0.88), and learning on 4 twins chose 0 uA in 1 of 40 runs.
+- **It does not beat clinical, and is now clearly behind one setting for everybody** (-0.009, CI -0.018 to -0.003). So is the grid (-0.004, CI -0.010 to -0.000).
+- The grid's lead over the controller is similar but no longer certain (+0.005, CI -0.000 to +0.012).
+- One trial is slightly noisier (SD 0.112 instead of 0.108). The larger gains for all settings come from the refitted twins, not from better choices.
+- These twins are somewhat too bursty: 4.0 long bursts per minute, 2.9 in the donors, 1.8 before. For one patient (PD4) the fit chose no burst input.
 
 - All of the above rests on the twins' frequency and amplitude response, which is not validated in patients.
 
@@ -319,7 +337,7 @@ gives every STN cell the same current, so all lock to the pulses at once and p_b
   the response is nearly flat above that). The dose curve, `spread`, and the frequency response are model predictions, not validated.
 - **One 1 s window is noisier than the DBS effect** (window CV 0.12-0.20 vs a 12 % drop), so controllers need to average over several windows.
 - **Observable mismatch.** Patients are recorded in STN; the twin's p_beta is from GPi voltage, as in the original code. Matching STN instead was tested on version 2 and did not clearly help.
-- **Twins are less bursty** than patients (window CV 0.12 vs 0.20).
+- **Twins are less bursty** than patients (window CV 0.12 vs 0.20); version 2 fits the bursts.
 - **6m9kB5** has tremor harmonics in the beta band; its "beta" is mostly tremor and its fits are the worst.
 - The contact pair with the strongest OFF beta peak was used in each hemisphere, chosen on the fitting recording.
 
@@ -327,5 +345,5 @@ gives every STN cell the same current, so all lock to the pulses at once and p_b
 
 Version 2: `20` and `21` (task data), `22 fit`, `24` (electrode step), then `22 report [dir]`, `23`, `25`, `27`, `28`, `38` (fluctuation), `42`, `43` (bursts); twins and test runs are in `results/brains*`.
 Ensembles: `30`, `32`. Controller: `31 CONTROLLER_DIR 8 4 results/mab`, the same with `results/mab_no_zero "curr_values=[102,...,5000]"` (its grid without 0), then
-`33 CONTROLLER_DIR [results dir]` and `34` (other twins vs clinical); `35 CONTROLLER_DIR 2` (both changes, about 3 h), `36`; `37 run CONTROLLER_DIR` and `37 report` (fewer settings, about 2 h).
+`33 CONTROLLER_DIR [results dir]` and `34` (other twins vs clinical); `35 CONTROLLER_DIR 2` (both changes, about 3 h), `36`; `37 run CONTROLLER_DIR` and `37 report` (fewer settings, about 2 h); `44 run CONTROLLER_DIR` and `44 report` (bursty twins, about 5 h).
 Version 1: `scripts/01` to `14` in order; `run_rest2.sh` and `run_controls.sh` show the exact control runs. `results/fit_main.pkl` holds the released twins.
