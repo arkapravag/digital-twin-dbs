@@ -1,0 +1,4 @@
+(55, 1000) log10 beta power +0.072 [-0.000 +0.139] = x1.18, p_beta x1.08, twins above no DBS 71%, worse than 130/1000 94% | per patient [ 0.12  0.19  0.17 -0.03 -0.12  0.01 -0.07  0.21  0.07  0.18]
+(60, 1000) log10 beta power +0.069 [-0.007 +0.139] = x1.17, p_beta x1.07, twins above no DBS 72%, worse than 130/1000 94% | per patient [ 0.12  0.19  0.18 -0.03 -0.14  0.02 -0.09  0.21  0.06  0.18]
+(130, 1000) log10 beta power -0.106 [-0.176 -0.045] = x0.78, p_beta x0.88, twins above no DBS 16%, worse than 130/1000 0% | per patient [ 0.01 -0.06 -0.01 -0.13 -0.32 -0.15 -0.28 -0.06 -0.01 -0.05]
+(130, 500) log10 beta power -0.081 [-0.136 -0.034] = x0.83, p_beta x0.91, twins above no DBS 18%, worse than 130/1000 56% | per patient [ 0.03 -0.07  0.   -0.1  -0.25 -0.06 -0.22 -0.06 -0.03 -0.07]
