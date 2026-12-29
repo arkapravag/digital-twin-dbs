@@ -1,1 +1,15 @@
 10 patients; everybody's setting [(180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000), (180, 1000)]
+CEILING, gain over no DBS: clinical +0.0691 [+0.0171 +0.1322] 7/10 | everybody +0.0816 [+0.0256 +0.1496] 8/10 | perfect choice on all 8 twins +0.0922 [+0.0359 +0.1614] 9/10 
+  perfect minus everybody +0.0105 [+0.0047 +0.0176] 9/10 | perfect on 4 twins, scored on the other 4, minus everybody +0.0013 [-0.0083 +0.0107] 5/10
+  best per patient {'PD1-L': (180, 2000), 'PD10-L': (180, 1000), 'PD12-L': (130, 0), 'PD2-L': (130, 1000), 'PD21-L': (180, 2000), 'PD22-L': (180, 2000), 'PD24-L': (180, 2000), 'PD3-L': (180, 500), 'PD30-L': (130, 250), 'PD4-L': (180, 500)} [0.026 0.    0.006 0.005 0.031 0.    0.001 0.005 0.014 0.016]
+
+LEARNING, minus everybody's setting (95% CI, patients better)
+clinical         -0.0126 [-0.0219 -0.0032] 4/10
+    0 trials plain -0.0659 [-0.0874 -0.0457] 0/10 | head start +0.0000 [+0.0000 +0.0000] 0/10 | head start minus plain +0.0659 [+0.0457 +0.0874] 10/10 | differs from everybody 0%
+   25 trials plain -0.0484 [-0.0825 -0.0201] 1/10 | head start -0.0008 [-0.0098 +0.0083] 5/10 | head start minus plain +0.0475 [+0.0177 +0.0834] 7/10 | differs from everybody 57%
+   50 trials plain -0.0411 [-0.0571 -0.0266] 0/10 | head start +0.0007 [-0.0077 +0.0096] 4/10 | head start minus plain +0.0418 [+0.0250 +0.0593] 10/10 | differs from everybody 62%
+  100 trials plain -0.0239 [-0.0446 -0.0070] 2/10 | head start -0.0037 [-0.0127 +0.0044] 4/10 | head start minus plain +0.0202 [+0.0048 +0.0410] 8/10 | differs from everybody 75%
+  200 trials plain -0.0166 [-0.0327 -0.0024] 3/10 | head start -0.0003 [-0.0115 +0.0099] 6/10 | head start minus plain +0.0163 [+0.0058 +0.0305] 8/10 | differs from everybody 75%
+  400 trials plain -0.0061 [-0.0139 +0.0016] 3/10 | head start -0.0003 [-0.0082 +0.0083] 5/10 | head start minus plain +0.0058 [+0.0019 +0.0102] 7/10 | differs from everybody 80%
+  800 trials plain -0.0030 [-0.0128 +0.0065] 3/10 | head start -0.0005 [-0.0113 +0.0097] 6/10 | head start minus plain +0.0025 [-0.0009 +0.0048] 9/10 | differs from everybody 85%
+ 1358 trials plain -0.0038 [-0.0154 +0.0074] 4/10 | head start -0.0011 [-0.0127 +0.0094] 6/10 | head start minus plain +0.0026 [-0.0019 +0.0068] 5/10 | differs from everybody 88%
