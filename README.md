@@ -34,8 +34,8 @@ On twins, 200 one-second trials matched the 1358-trial controller (see "A short 
 python3 find_setting.py --twin P01.json --trials 200 --out search.csv                 # whole search on a twin, under 1 min
 python3 find_setting.py --log trials.csv --baseline 1.03 --max-amp 1000               # from readings (freq,amp,p_beta): best so far and what to try next
 ```
-`--exclude PD1-L` leaves a patient out of the starting belief (do this when testing on that patient's twins). `--max-amp` and `--freqs` limit what it may suggest. If it
-reports a very different spread between repeated trials, set `--noise`. **Research only:** amplitudes are the model's uA/cm2 with no validated conversion to mA or V, and the
+`--exclude PD1-L` leaves a patient out of the starting belief (do this when testing on that patient's twins). `--max-amp` and `--freqs` limit what it may suggest. The noise of one
+trial is learned from repeated trials. **Research only:** amplitudes are the model's uA/cm2 with no validated conversion to mA or V, and the
 starting belief is simulated (`pdtwin/dbs_prior.json`, written by `scripts/58_make_prior.py`). It has never been tested on a patient.
 
 ## How a twin is built
@@ -77,6 +77,20 @@ was made before this step):
 
 The 1 s gain is clear (mean log error -0.10, 95 % CI -0.14 to -0.06); those in slow swings (-0.034, CI -0.070 to +0.001) and mean p_beta (-0.008,
 CI -0.020 to +0.003) are not certain. Spectrum shape is unchanged.
+
+*Correction and new rule* (`scripts/59_slow_swings.py`). The table above used the same few noise seeds for every twin, and those happen to swing about 20 % less than normal, so
+it made the twins look too steady. With separate seeds per twin, on the twins with bursts, against the unseen half (size relative to the patient, 95 % CI over patients):
+
+| | Old rule | New rule | Patient's own fitted half |
+|---|---|---|---|
+| 1 s SD | x0.92 (0.86 to 0.97) | x0.96 (0.90 to 1.02) | x0.94 |
+| After 5 s smoothing | x0.84 (0.77 to 0.90) | x0.94 (0.85 to 1.03) | x0.95 |
+| After 10 s smoothing | x0.81 (0.75 to 0.87) | x0.93 (0.84 to 1.01) | x0.94 |
+| Autocorrelation after 1 / 2 / 3 s (patients 0.34 / 0.16 / 0.09) | 0.20 / 0.09 / 0.03 | 0.28 / 0.16 / 0.06 | 0.32 / 0.18 / 0.07 |
+
+The old rule guessed how long the swings last from one lag of each short recording, and set them to zero in 27 % of cases. The new one shares that memory between patients (0.7 per 0.95 s) and
+fits only the strengths, over 8 s. The twins are now right **on average**; the error for a single patient is unchanged (5 s: 20 % before and after, patient's own halves 19 %).
+Mean p_beta, spectrum and bursts (`scripts/60_bursts_fair.py`) do not change clearly. `make_twin.py` uses it from now on; the controller and adaptive tests below were made with the old rule.
 
 **DBS**, 30 hemispheres of 15 patients (zenodo 19371521), fitted while seated. Error of log p_beta(DBS)/p_beta(no DBS):
 
@@ -371,7 +385,7 @@ trial goes to the best setting of one random draw from the current belief (Thomp
 - **Amplitude and frequency response are model predictions.** Patients had one clinical setting; it is assumed to equal 130 Hz, 1000 uA/cm2.
   Closed-loop results at other settings are hypotheses. 60 Hz and the amplitude curve are tuned to other patients' published recordings, and the choice
   between 130 and 180 Hz or between amplitudes rests on assumptions (section above).
-- **Slow swings are still too small** (5 s SD 0.073 vs 0.090 in patients). Different seeds differ by about 5 % over 30 s: average several.
+- **Slow swings** are right on average but not for each patient (5 s SD: typical error 20 %), and only swings of seconds are fitted, not minutes or hours. Different seeds differ by about 5 % over 30 s: average several.
 - The electrode position is an effective description fitted to the response, not anatomy. The circuit parameters are not unique either (see below).
 
 ---

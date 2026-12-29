@@ -16,14 +16,13 @@ import argparse, csv, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pdtwin.search import Search, reader
-def show(s, note=True):
+def show(s):
     b = s.best(); n = len(s.log); name = lambda x: f"{x['freq']} Hz / {x['amp']}" if x["amp"] else "no DBS"; print(f"best after {n} trials: {name(b)}   reward gain over no DBS {b['gain']:+.3f} (SD {b['sd']:.3f}), chance of being the best {b['p_best']:.0%}")
-    print("next best: " + ", ".join(f"{name(x)} ({x['p_best']:.0%})" for x in b["others"][:3])); r = s.repeat_sd()
-    if note and r and not 1 / 1.5 < r / s.noise < 1.5: print(f"note: repeated trials differ by SD {r:.2f}, the search assumes {s.noise:.2f}; consider --noise {r:.2f}")
+    print("next best: " + ", ".join(f"{name(x)} ({x['p_best']:.0%})" for x in b["others"][:3]) + f"   (trial noise {s.noise:.2f})")
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); g = p.add_mutually_exclusive_group(required=True); g.add_argument("--twin"); g.add_argument("--log")
     p.add_argument("--trials", type=int, default=200); p.add_argument("--mode", help="mode of the twin (default: its reference)"); p.add_argument("--baseline", type=float); p.add_argument("--max-amp", type=float); p.add_argument("--freqs", help="allowed frequencies, e.g. 130,180")
-    p.add_argument("--noise", type=float, default=.11); p.add_argument("--exclude", default="", help="patients left out of the starting belief, e.g. PD1-L"); p.add_argument("--seed", type=int, default=0); p.add_argument("--out", help="write the twin's trials to this csv"); a = p.parse_args()
+    p.add_argument("--noise", type=float, help="SD of the reward of one trial (default: learned from repeated trials)"); p.add_argument("--exclude", default="", help="patients left out of the starting belief, e.g. PD1-L"); p.add_argument("--seed", type=int, default=0); p.add_argument("--out", help="write the twin's trials to this csv"); a = p.parse_args()
     kw = dict(exclude=[x for x in a.exclude.split(",") if x], max_amp=a.max_amp, freqs=[int(x) for x in a.freqs.split(",")] if a.freqs else None, noise=a.noise)
     if a.log:
         if a.max_amp is None or not a.baseline or a.baseline <= 0: p.error("--log needs --max-amp and a positive --baseline")
@@ -34,7 +33,7 @@ def main():
     b = Brain.load(a.twin); m = a.mode or b.d["reference"]; s = Search(seed=a.seed, **kw); q = b.session(seed=a.seed); q.step(2000, m); read = reader(q, m); L = []
     for i in range(a.trials):
         f, x = s.suggest(); y = read(f, x); s.add(f, x, y); L.append((f, x, y))
-        if (i + 1) % 50 == 0 and i + 1 < a.trials: show(s, False)
+        if (i + 1) % 50 == 0 and i + 1 < a.trials: show(s)
     show(s)
     if a.out:
         with open(a.out, "w", newline="") as h: w = csv.writer(h); w.writerow(("freq", "amp", "p_beta")); w.writerows(L)
