@@ -39,7 +39,8 @@ s.step(1000, mode={"on_rest": .5})                                 # half-way to
 - **Beta bursts:** a short rhythmic input to STN at the patient's beta peak, switched on in bursts whose strength, length and spacing are fitted to the
   recording's own bursts (`fit_bursts`; needs 1.5 min of signal in the fitted part, shorter modes get the bursts of the first recording that is long enough).
   Mean p_beta is kept. `--no-bursts` skips it, `Brain(d, bursts=False)` leaves it out of a run. Twins made earlier have none and run exactly as before.
-- **DBS:** the measured drop in p_beta helps pick the circuit; the measured change of the whole beta spectrum then sets the electrode.
+- **DBS:** the measured drop in p_beta helps pick the circuit; the measured change of the whole beta spectrum then sets the electrode. Last, the response to other
+  settings is set from published recordings and the coverage matched again (`fit_response`).
 
 ## Results on data the twins never saw
 
@@ -225,7 +226,9 @@ before, and the electrode is reset so that each twin keeps its own DBS effect. S
 
 - All of the above rests on the twins' frequency and amplitude response, which is not validated in patients.
 
-## Other DBS settings: what the twins get wrong
+## Other DBS settings
+
+### What the twins got wrong before the refit
 
 `scripts/45_dbs_settings.py`. No openly downloadable recordings with beta at several DBS settings per patient were found (searched in December 2026). Four open-access papers print usable numbers for **other** patients (`results/dbs_settings/published.json`), so this compares groups, not individuals:
 30 bursty twins, with the patients' 1/f slope put back, against the papers.
@@ -246,6 +249,54 @@ Amplitude data: Eusebio 2011 (25 sides, 1-3.5 V), Feldmann 2022 (10 hemispheres,
   does **not** show that a patient's amplitude could be halved.
 - **180 vs 130 Hz stays untested:** no open source compares them within patients.
 
+### The refit (`scripts/46_dbs_response.py`, now built into `make_twin.py`)
+
+Two numbers shared by all patients (`RESPONSE` in `pdtwin/brain.py`), then a new `coverage` so that each twin keeps its **own** patient's clinical DBS effect:
+`scale` 0.6 (current acting on a cell / nominal) and `drive` 1.14 (60 Hz DBS multiplies the input reaching the STN by 2.14, fading on both sides). The rise at 60 Hz
+is imposed this way, not explained by the circuit. Twin files made earlier have no `response` and run exactly as before.
+
+| 30 twins, GPi | Patients | Before | After |
+|---|---|---|---|
+| Beta power at 60 Hz (tuned) | x1.26 | x0.78 | x1.23 |
+| Share of the effect at half amplitude, 130 Hz (tuned) | 7-49 % | 78 % | 49 % (CI 8-77 %) |
+| 185 Hz amplitude curve, unexplained (**held back**) | - | 33 % | 8 % |
+| Clinical DBS effect standing / walking, error (**held back**) | - | 0.095 / 0.096 | 0.094 / 0.092 (no clear change) |
+
+- **The STN signal is now wrong at 60 Hz:** x2.6 against x1.26 in patients, who were recorded in the STN. Use GPi p_beta.
+- The papers' patients have a 1.4-4.7 times deeper effect (log scale) than the twins, which follow their own cohort.
+- **`width` 0.32 is an assumption.** Only 60 and 130 Hz were measured; 90 Hz and below 60 Hz are guesses.
+- The 80 twins of the controller test were not tuned themselves. They rise at 60 Hz too (x1.17, CI 0.98 to 1.38; `scripts/49_ensemble_60hz.py`), but still show about
+  three quarters of the effect at half amplitude, more than the papers' patients. Low amplitudes are therefore probably still rated too well there.
+
+### The controller again, on refitted twins (`scripts/47_response_mab.py`)
+
+Same controller, trials, patients and seeds as in the burst test. Gain in the controller's reward over no DBS on unseen twins, 10 patients:
+
+| Setting chosen by | Gain | p_beta | Minus clinical (95 % CI) | Choices below 100 Hz, before -> after |
+|---|---|---|---|---|
+| One setting for everybody, now 180 Hz / 1000 | +0.082 | x0.86 | +0.013 (+0.003 to +0.022) | 0 -> 0 % |
+| Coarse search, more simulated time | +0.082 | x0.86 | +0.013 (+0.003 to +0.023) | 25 -> 0 % |
+| Grid, 24 settings + off, same trials as the controller | +0.078 | x0.87 | +0.009 (-0.000 to +0.020) | 52 -> 10 % |
+| Controller, learning on 4 twins | +0.073 | x0.88 | +0.004 (-0.003 to +0.011) | 22 -> 5 % |
+| Clinical 130 Hz / 1000 | +0.069 | x0.89 | - | - |
+| Controller, learning on 1 twin | +0.059 | x0.90 | -0.010 (-0.017 to -0.004) | 50 -> 20 % |
+
+The controller is not clearly better than clinical, and slightly behind the grid (-0.005, CI -0.010 to -0.001). Learning on one twin is now worse than clinical.
+The earlier winner, 180 Hz / 500, depended on the old twins' too strong response to low currents.
+
+### Does the winner depend on the uncertain numbers? (`scripts/48_response_sensitivity.py`, 3 twins per patient)
+
+| Response | Best on average | 180 Hz / 1000 minus clinical (95 % CI) |
+|---|---|---|
+| As fitted | 180 Hz / 1000 | +0.012 (+0.002 to +0.023) |
+| `scale` 0.35 (London alone) | 180 Hz / 2000 | +0.010 (-0.004 to +0.023) |
+| `scale` 0.9 (Berlin alone) | 180 Hz / 500, level with 1000 | +0.014 (+0.003 to +0.025) |
+| `width` 0.2 | 180 Hz / 1000, level with clinical | **+0.002 (-0.006 to +0.010)** |
+| `width` 0.5 | 180 Hz / 1000 | +0.028 (+0.014 to +0.041) |
+
+- **Most of the advantage of 180 over 130 Hz comes from the assumed `width`:** a wide one leaves some of the 60 Hz amplification at 130 Hz. It is not evidence about patients.
+- **The best amplitude follows `scale`** (500, 1000 or 2000), which the two published series do not settle.
+
 ## Limits of the twins
 
 - **Beta band only.** Nothing outside 13-35 Hz, no symptoms, no behaviour. "Behaves like the patient" means p_beta, beta spectrum, and its fluctuation.
@@ -253,7 +304,8 @@ Amplitude data: Eusebio 2011 (25 sides, 1-3.5 V), Feldmann 2022 (10 hemispheres,
 - **The beta spectrum during DBS is weaker than without it** (r = 0.63-0.66 vs 0.75-0.82), and the change DBS makes to its shape is
   predicted hardly better than assuming no change. Trust total p_beta more.
 - **Amplitude and frequency response are model predictions.** Patients had one clinical setting; it is assumed to equal 130 Hz, 1000 uA/cm2.
-  Closed-loop results at other settings are hypotheses, and at 60 Hz the twins contradict published recordings (section above).
+  Closed-loop results at other settings are hypotheses. 60 Hz and the amplitude curve are tuned to other patients' published recordings, and the choice
+  between 130 and 180 Hz or between amplitudes rests on assumptions (section above).
 - **Slow swings are still too small** (5 s SD 0.073 vs 0.090 in patients). Different seeds differ by about 5 % over 30 s: average several.
 - The electrode position is an effective description fitted to the response, not anatomy. The circuit parameters are not unique either (see below).
 
