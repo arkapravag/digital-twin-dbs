@@ -131,17 +131,26 @@ def autocov(series, piece=40):
     X = [np.log(x[i:i + piece]) for x in series for i in range(0, max(1, len(x) - piece + 1), piece)]; X = [x - x.mean() for x in X]
     return [float(np.mean([(x[k:] * x[:len(x) - k]).mean() for x in X])) for k in (0, 1)]
 def _steady(a): d, mode, seed = a; return Brain(d).simulate([(42, mode)], seed=seed, drift=False)["p_beta_lfp"][2:]
-def fit_fluctuations(d, targets, pmap, seeds=2, seed0=500):
-    """Set the slow and fast (`jitter`) beta fluctuation of every mode so that, on top of what the circuit does by itself, 1-s p_beta varies as in the
-    patient.  Gains are properties of the model, measured by putting known fluctuations into 20 twins (scripts/38 gain): of slow variance s2 with
-    correlation rho, about .72 s2 appears at lag 0 and .72 rho s2 at lag 1; of fast variance j2, .6 and .08.  Both raise mean p_beta by about the variance
-    on top of the usual variance/2, which `bias` takes out again."""
+SLOW_RHO, SLOW_LAGS = .7, 9                                       # memory of the slow swings per 0.95 s, shared by all patients, and lags used (scripts/59)
+def autocov_lags(series, piece=40, lags=SLOW_LAGS):
+    X = [np.log(np.asarray(x[i:i + piece], float)) for x in series for i in range(0, max(1, len(x) - piece + 1), piece)]; X = [x - x.mean() for x in X]
+    return np.mean([[(x[k:] * x[:len(x) - k]).mean() for k in range(lags)] for x in X], 0)
+def slow_shape(rho=SLOW_RHO, piece=40, lags=SLOW_LAGS):
+    """Autocovariance that a slow state of variance 1 shows in pieces of this length whose own mean has been removed."""
+    H = np.eye(piece) - 1 / piece; M = H @ rho**np.abs(np.subtract.outer(np.arange(piece), np.arange(piece))) @ H; return np.array([np.diag(M, k).mean() for k in range(lags)])
+def fit_fluctuations(d, targets, pmap, seeds=4, seed0=500, own=None):
+    """Set the slow and fast (`jitter`) beta fluctuation of every mode so that, on top of what the circuit and its bursts do by themselves, 1-s p_beta varies as
+    in the patient, over 8 s.  One recording is too short to tell how long its swings last, so that memory is shared (SLOW_RHO) and only the two strengths are
+    fitted.  Gains are properties of the model, measured by putting known fluctuations into 20 twins (scripts/38 gain): slow variance s2 shows up as .72 s2, fast
+    variance j2 as .6 j2 at lag 0 and .08 j2 at lag 1.  Both raise mean p_beta by about the variance on top of the usual variance/2; `bias` takes that out again.
+    own: {mode: autocov_lags without slow and fast state}, if already known."""
+    from scipy.optimize import nnls
     d = json.loads(json.dumps(d)); M = [m for m in d["modes"] if m in targets and len(targets[m].get("pbw", ())) >= 60]
-    R = pmap(_steady, [(d, m, seed0 + s) for m in M for s in range(seeds)])
-    for i, m in enumerate(M):
-        D = d["modes"][m]["dyn"]; own = autocov(R[i * seeds:(i + 1) * seeds]); pat = autocov([np.asarray(targets[m]["pbw"])[::2]]); s2 = j2 = 0.; a, b = max(0, pat[0] - own[0]), pat[1] - own[1]
-        for _ in range(50): s2 = min(max(0., b - .08 * j2) / (.72 * D["rho"]), a / .72); j2 = max(0., a - .72 * s2) / .6
-        D.update(sd=min(s2**.5, .45), jitter=min(j2**.5, .45), bias=1.5)
+    if own is None: R = pmap(_steady, [(d, m, seed0 + s) for m in M for s in range(seeds)]); own = {m: autocov_lags(R[i * seeds:(i + 1) * seeds]) for i, m in enumerate(M)}
+    F = np.zeros(SLOW_LAGS); F[:2] = .6, .08
+    for m in M:
+        x = np.asarray(targets[m]["pbw"])[::2]; e = autocov_lags([x]) - own[m]; (s2, j2), _ = nnls(np.c_[.72 * slow_shape(piece=min(40, len(x))), F], e)
+        d["modes"][m]["dyn"].update(sd=float(min(s2**.5, .45)), rho=SLOW_RHO, jitter=float(min(j2**.5, .45)), bias=1.5)
     return d
 
 # ------------------------------------------------------------------ bursts (needs the twin and, per mode, the patient's burst statistics)
