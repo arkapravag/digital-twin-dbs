@@ -26,6 +26,9 @@ def report(cdir):
     A = G.mean(2); ev = np.array([np.delete(A, i, 0).mean(0).argmax() for i in range(n)]); r = np.arange(n); base = A[r, ev]; print(n, "patients; everybody's setting", [GRID[x] for x in ev]); c = GRID.index((130, 1000))
     half = [np.array([(G[i][:, o].mean(1)[G[i][:, k].mean(1).argmax()] - G[i][ev[i]][list(o)].mean()) for i in r]) for k, o in (((0, 2, 4, 6), (1, 3, 5, 7)), ((1, 3, 5, 7), (0, 2, 4, 6)))]
     print("CEILING, gain over no DBS: clinical", ci(A[:, c]), "| everybody", ci(base), "| perfect choice on all 8 twins", ci(A.max(1)), "\n  perfect minus everybody", ci(A.max(1) - base), "| perfect on 4 twins, scored on the other 4, minus everybody", ci(np.mean(half, 0))); print("  best per patient", dict(zip(names, [GRID[x] for x in A.argmax(1)])), (A.max(1) - base).round(3))
+    Q = np.array([pickle.load(open(f, "rb")) for f in F]); w = lambda k: np.array([[[B.M.reward(x, a, H) for x in v] for v, a in zip(p, GRID)] for p in Q[..., k].mean(-1)]); U, V = w([0, 1, 2]), w([3, 4, 5]); s = []      # chosen on 3 seeds, scored on the other 3
+    for x, y in ((U, V), (V, U)): s.append([[y[i, x[i, :, k].argmax(), k] - y[i, ev[i], k] for k in range(8)] for i in r])
+    print("  perfect choice for each single TWIN (as when searching on the brain that is then treated), minus everybody", ci(np.mean(s, (0, 2))))
     X = {}; pick = {}; nms = ("plain", "head start")
     for f in sorted(IN.glob("r*.pkl")):
         z = pickle.load(open(f, "rb")); p = names.index(z["id"]); oth = [i for i in r if i != p]; M = W[oth].mean(2); M = M - M.mean(1, keepdims=True); mu = M.mean(0); C = np.cov(M.T); C += np.eye(NG) * np.trace(C) / NG * .1      # 9 patients cannot span 25 settings: a little extra freedom for each setting

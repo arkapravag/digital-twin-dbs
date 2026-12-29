@@ -2,6 +2,7 @@
 CEILING, gain over no DBS: clinical +0.0691 [+0.0171 +0.1322] 7/10 | everybody +0.0816 [+0.0256 +0.1496] 8/10 | perfect choice on all 8 twins +0.0922 [+0.0359 +0.1614] 9/10 
   perfect minus everybody +0.0105 [+0.0047 +0.0176] 9/10 | perfect on 4 twins, scored on the other 4, minus everybody +0.0013 [-0.0083 +0.0107] 5/10
   best per patient {'PD1-L': (180, 2000), 'PD10-L': (180, 1000), 'PD12-L': (130, 0), 'PD2-L': (130, 1000), 'PD21-L': (180, 2000), 'PD22-L': (180, 2000), 'PD24-L': (180, 2000), 'PD3-L': (180, 500), 'PD30-L': (130, 250), 'PD4-L': (180, 500)} [0.026 0.    0.006 0.005 0.031 0.    0.001 0.005 0.014 0.016]
+  perfect choice for each single TWIN (as when searching on the brain that is then treated), minus everybody +0.0283 [+0.0183 +0.0414] 10/10
 
 LEARNING, minus everybody's setting (95% CI, patients better)
 clinical         -0.0126 [-0.0219 -0.0032] 4/10
