@@ -4,10 +4,10 @@
   head start         25 grid settings; prior = mean and covariance of the other patients' 72 twins (50); every trial goes to the best setting of one random
                      draw from the current belief (Thompson sampling); choice = highest expected reward
 Scored on the same twin, separate runs, same seeds as 47, whose 1358-trial controller, clinical and everybody's setting are the references.
-usage: 56_short_search.py run CONTROLLER_DIR | report"""
-import sys, pickle, time, importlib; from pathlib import Path; ROOT = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]; from multiprocessing import get_context
+usage: 56_short_search.py run CONTROLLER_DIR | report      (TWINS=swings in the environment: the twins of 62)"""
+import sys, os, pickle, time, importlib; from pathlib import Path; ROOT = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]; from multiprocessing import get_context
 import numpy as np
-B = importlib.import_module("44_bursty_mab"); M = B.M; IN, PR, OUT = (ROOT / "results" / x for x in ("mab_response", "prior_search", "short_search")); GRID = B.GRID; NG = len(GRID); N = 200; SD = .11
+B = importlib.import_module("44_bursty_mab"); M = B.M; IN, PR, OUT = (ROOT / "results" / x for x in (("mab_swings", "prior_search", "short_search_swings") if os.environ.get("TWINS") == "swings" else ("mab_response", "prior_search", "short_search"))); GRID = B.GRID; NG = len(GRID); N = 200; SD = .11
 SHORT = dict(B.F37.FEW, random_reps=3, egreedy_steps=50); NARROW = dict(B.F37.FEW, freq_values=[124, 137, 152, 165, 180], curr_values=[510, 1020, 2041], random_reps=8, egreedy_steps=80, square_size=3); ARMS = ("controller short", "controller narrow", "head start")
 def thompson(a):
     d, mu, C, cost, seed = a; from pdtwin.brain import Brain

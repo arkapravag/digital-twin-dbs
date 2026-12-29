@@ -1,15 +1,18 @@
 """51 again with amplitude RAMPS (0 to 1000 uA/cm2 takes 0.3 s), because abrupt switching makes beta rebound in the twins (54).  Same twins, seeds, sensing, thresholds
-and sham.  p_beta as usual and with a Hann window (a step in the GPi mean leaks into 13-35 Hz otherwise).   usage: 55_adaptive_ramps.py run | report"""
-import sys, pickle, time, importlib; from pathlib import Path; ROOT = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]; from multiprocessing import get_context
+and sham.  p_beta as usual and with a Hann window (a step in the GPi mean leaks into 13-35 Hz otherwise).   usage: 55_adaptive_ramps.py run | report
+TWINS=swings in the environment: the twins of 62 (slow swings as in patients), plus "slow 50": decided every 5 s from the mean beta of the last 5 s."""
+import sys, os, pickle, time, importlib; from pathlib import Path; ROOT = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]; from multiprocessing import get_context
 import numpy as np
 from pdtwin.brain import Brain, BETA, FREQ
 from pdtwin import bursts as BU
-A = importlib.import_module("51_adaptive"); OUT = ROOT / "results/adaptive_ramps"; T, NT = A.T, A.NT; CONST = (0, 250, 500, 750, 1000); AD = {"on 30": 30, "on 50": 50, "on 70": 70}; SLEW = 1000 * A.STEP / 300; h = np.hanning(950)
+A = importlib.import_module("51_adaptive"); OUT = ROOT / "results/adaptive_ramps"; T, NT = A.T, A.NT; CONST = (0, 250, 500, 750, 1000); AD = {"on 30": 30, "on 50": 50, "on 70": 70}; NEW = os.environ.get("TWINS") == "swings"; IN = ROOT / "results/mab_swings/twins" if NEW else A.IN; OUT = ROOT / "results/adaptive_swings" if NEW else OUT; AD = {**AD, "slow 50": 50} if NEW else AD; SLEW = 1000 * A.STEP / 300; h = np.hanning(950)
 def play(a):
     d, pol, seed, sec = a; m = d["reference"]; s = Brain(d).session(seed); buf = s.step(2000, m)["vgi"][-A.SENSE:]; V, X, S, x = [], [], [], 0.
     for j in range(sec * 1000 // A.STEP):
         b = A.sense(buf); S.append(b)
-        if isinstance(pol, tuple): x += float(np.clip((1000. if b > pol[1][AD[pol[0]]] else 0.) - x, -SLEW, SLEW)); x = 0. if x < 1 else x
+        if isinstance(pol, tuple):
+            if not pol[0].startswith("slow") or j % 50 == 0: want = 1000. if (np.mean(S[-50:]) if pol[0].startswith("slow") else b) > pol[1][AD[pol[0]]] else 0.
+            x += float(np.clip(want - x, -SLEW, SLEW)); x = 0. if x < 1 else x
         else: x = float(pol[j]) if isinstance(pol, np.ndarray) else float(pol)
         v = s.step(A.STEP, m, A.F, x)["vgi"]; V.append(v); X.append(x); buf = np.concatenate([buf, v])[-A.SENSE:]
     v = np.concatenate(V).astype(float); w = v.reshape(-1, 1000)[:, -950:]; w = w - w.mean(1, keepdims=True); P = [np.abs(np.fft.rfft(y, axis=1)) for y in (w, w * h)]
@@ -18,7 +21,7 @@ def run():
     OUT.mkdir(exist_ok=True)
     with get_context("spawn").Pool(4) as pool:
         pm = lambda J: pool.map(play, J, chunksize=1)
-        for f in sorted(A.IN.glob("*.pkl")):
+        for f in sorted(IN.glob("*.pkl")):
             g = OUT / f.name
             if g.exists(): continue
             t0 = time.time(); D = pickle.load(open(f, "rb"))["twins"][:NT]; Q = [np.percentile(r[2], np.arange(101)) for r in pm([(d, 0., 700, 60) for d in D])]
