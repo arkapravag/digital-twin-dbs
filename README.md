@@ -50,7 +50,7 @@ starting belief is simulated (`pdtwin/dbs_prior.json`, written by `scripts/58_ma
   recording's own bursts (`fit_bursts`; needs 1.5 min of signal in the fitted part, shorter modes get the bursts of the first recording that is long enough).
   Mean p_beta is kept. `--no-bursts` skips it, `Brain(d, bursts=False)` leaves it out of a run. Twins made earlier have none and run exactly as before.
 - **DBS:** the measured drop in p_beta helps pick the circuit; the measured change of the whole beta spectrum then sets the electrode. Last, the response to other
-  settings is set from published recordings and the coverage matched again (`fit_response`).
+  settings is set from published recordings and the coverage matched again (`fit_response`). The effect outlasts the stimulation by some seconds, as published.
 
 ## Results on data the twins never saw
 
@@ -369,9 +369,16 @@ trial goes to the best setting of one random draw from the current belief (Thomp
 - **Repeated with the corrected slow swings** (minus everybody's setting; the wrong prior was not repeated): controller with 1358 trials +0.025 (+0.004 to +0.051), head start +0.025 (+0.009 to
   +0.045), controller with 200 trials +0.012 (-0.017 to +0.042), with 15 settings +0.010 (-0.013 to +0.033). The head start still matches the full controller (-0.000, CI -0.009 to +0.008)
   and beats the short one (+0.014, CI +0.001 to +0.028).
+- **Repeated with the DBS after-effect** (section on adaptive DBS), where each one-second trial still holds part of the previous setting's effect: controller with 1358 trials +0.024
+  (+0.003 to +0.051), head start +0.026 (+0.005 to +0.054), controller with 200 trials +0.007 (-0.024 to +0.039). All are close to the results without it. Holding each setting for 5 s and ignoring the first
+  2 s, in the same total time (40 settings), does not help: +0.024 (+0.007 to +0.043), -0.002 (-0.014 to +0.010) against one-second trials. So `find_setting.py` keeps one-second trials.
 - The searches read single noisy seconds; the scores use separate, longer runs without fluctuation.
 
-### Adaptive DBS does not beat constant DBS in the twins (`scripts/51_adaptive.py`, `54_switching.py`, `55_adaptive_ramps.py`)
+### Adaptive DBS (`scripts/51_adaptive.py`, `54_switching.py`, `55_adaptive_ramps.py`, `63_switch_course.py`)
+
+**The answer depends on whether the DBS effect outlasts the stimulation.** Without that (first tests, below) adaptive DBS loses to constant DBS. With it, as measured in
+patients, it lowers p_beta more than constant DBS of the same mean amplitude; nearly all of that comes from switching as such, not from switching at the right moments.
+
 
 130 Hz, switched on (1000 uA/cm2) while the last 0.5 s of GPi beta is above its median without DBS. *Sham* replays the same amplitudes at unrelated times.
 
@@ -399,7 +406,32 @@ trial goes to the best setting of one random draw from the current belief (Thomp
 
   Still worse than constant DBS for mean p_beta. The effect on long bursts keeps its direction but is no longer certain. Following the slow swings does not help either, although the
   twins now have them: timing adds nothing over sham (-0.001, CI -0.004 to +0.003), and long bursts are more frequent than with constant DBS (+0.47 per minute, CI +0.06 to +0.87).
-- Not modelled: side effects, symptoms, stimulation artefacts in the sensed signal, medication cycles, after-effects of DBS.
+- Not modelled: side effects, symptoms, stimulation artefacts in the sensed signal, medication cycles.
+
+**With an effect that outlasts DBS.** In patients beta falls within 0.5 s of the start of DBS but needs 8.9 +- 2.7 s to return after the end (13 STN, doi:10.1016/j.nbd.2020.105019;
+another study: back by 13 s in 60 % of patients, doi:10.1038/s41531-022-00301-2). The twins lost the effect within 0.5 s. Now it fades with a time constant of 5 s:
+
+| Share of the steady DBS effect left | 0.5-1 s after the end | 2-4 s | 4-6 s | 6-9 s | 9-13 s |
+|---|---|---|---|---|---|
+| Twins before | 3 % | -5 % | 5 % | -1 % | -13 % |
+| Twins now | 108 % | 77 % | 67 % | 32 % | 5 % |
+
+The start of DBS, constant DBS and no DBS do not change. The 5 s are set by hand to match the published average, the same for every patient. `make_twin.py` builds it in; twins made earlier
+run as before. Adaptive DBS again (corrected slow swings, ramps, same seeds; log p_beta, 95 % CI, 10 patients):
+
+| | Mean / rms amplitude | p_beta | minus constant, same mean amplitude | minus constant, same energy | minus sham | Long bursts / min minus sham |
+|---|---|---|---|---|---|---|
+| Fast, no after-effect | 443 / 609 | x0.97 | +0.018 (+0.008 to +0.029) | +0.047 (+0.020 to +0.080) | -0.005 (-0.012 to +0.000) | -0.34 (-0.74 to +0.03) |
+| **Fast, 5 s** | 392 / 574 | x0.94 | **-0.037 (-0.072 to -0.008)** | -0.009 (-0.023 to +0.004) | -0.005 (-0.012 to -0.000) | **-0.44 (-0.75 to -0.14)** |
+| Fast, 2.5 s | 405 / 584 | x0.94 | -0.025 (-0.055 to -0.001) | +0.004 (-0.004 to +0.013) | -0.006 (-0.014 to -0.001) | -0.40 (-0.67 to -0.18) |
+| Fast, 10 s | 388 / 571 | x0.93 | -0.043 (-0.083 to -0.009) | -0.016 (-0.038 to +0.003) | -0.004 (-0.010 to -0.000) | -0.25 (-0.50 to +0.02) |
+| Slow (every 5 s), 5 s | 453 / 670 | x0.95 | -0.015 (-0.042 to +0.006) | +0.022 (+0.008 to +0.038) | -0.002 (-0.005 to -0.001) | +0.13 (-0.13 to +0.38) |
+
+- "Same energy" (same mean squared amplitude) is the fairer comparison for battery use: there the fast version only ties with constant DBS.
+- Good timing lowers p_beta by only about 0.5 % more than the same pulses at unrelated times. Its real effect is fewer long bursts (8 of 10 patients).
+- Constant DBS at 1000 still lowers p_beta most (x0.89 against x0.94).
+- The after-effect depends on the depth of suppression reached, not on how long DBS was on. Whether that holds for stimulation of a second or less is an assumption that favours adaptive DBS and
+  sham alike; recordings of short on/off switching would test it.
 
 ## Limits of the twins
 
@@ -411,6 +443,7 @@ trial goes to the best setting of one random draw from the current belief (Thomp
   Closed-loop results at other settings are hypotheses. 60 Hz and the amplitude curve are tuned to other patients' published recordings, and the choice
   between 130 and 180 Hz or between amplitudes rests on assumptions (section above).
 - **Slow swings** are right on average but not for each patient (5 s SD: typical error 20 %), and only swings of seconds are fitted, not minutes or hours. Different seeds differ by about 5 % over 30 s: average several.
+- **After-effect of DBS**: one published average for everybody (5 s), not fitted per patient; slower changes over minutes or hours of DBS are not modelled.
 - The electrode position is an effective description fitted to the response, not anatomy. The circuit parameters are not unique either (see below).
 
 ---
@@ -523,4 +556,5 @@ gives every STN cell the same current, so all lock to the pulses at once and p_b
 Version 2: `20` and `21` (task data), `22 fit`, `24` (electrode step), then `22 report [dir]`, `23`, `25`, `27`, `28`, `38` (fluctuation), `42`, `43` (bursts), `45` (other DBS settings); twins and test runs are in `results/brains*`.
 Ensembles: `30`, `32`. Controller: `31 CONTROLLER_DIR 8 4 results/mab`, the same with `results/mab_no_zero "curr_values=[102,...,5000]"` (its grid without 0), then
 `33 CONTROLLER_DIR [results dir]` and `34` (other twins vs clinical); `35 CONTROLLER_DIR 2` (both changes, about 3 h), `36`; `37 run CONTROLLER_DIR` and `37 report` (fewer settings, about 2 h); `44 run CONTROLLER_DIR` and `44 report` (bursty twins, about 5 h).
+After-effect: `[AFTER=5] 63 run`, `TWINS=swings AFTER=5 55 run` (also 2.5 and 10), `TWINS=swings AFTER=5 56 run CONTROLLER_DIR`; then the same with `report`.
 Version 1: `scripts/01` to `14` in order; `run_rest2.sh` and `run_controls.sh` show the exact control runs. `results/fit_main.pkl` holds the released twins.
