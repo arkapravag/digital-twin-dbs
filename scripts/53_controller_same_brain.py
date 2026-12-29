@@ -1,8 +1,8 @@
-"""The controller's single-twin runs of 47 (1358 trials), scored on the twin they learned on, from saved files.  usage: 53_controller_same_brain.py"""
-import pickle; from pathlib import Path; ROOT = Path(__file__).resolve().parents[1]
+"""The controller's single-twin runs of 47 (1358 trials), scored on the twin they learned on, from saved files.  usage: 53_controller_same_brain.py [mab_response | mab_swings]"""
+import pickle, sys; from pathlib import Path; ROOT = Path(__file__).resolve().parents[1]
 import numpy as np
 X = {}
-for f in sorted((ROOT / "results/mab_response").glob("r*.pkl")):
+for f in sorted((ROOT / "results" / (sys.argv[1] if len(sys.argv) > 1 else "mab_response")).glob("r*.pkl")):
     z = pickle.load(open(f, "rb"))
     for h in (0, 1):
         k = z["halves"][h][z["learner"]]; r = z["reward"][:, k]

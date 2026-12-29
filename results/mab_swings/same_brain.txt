@@ -1,0 +1,1 @@
+same twin, minus everybody's setting: controller +0.0253 [+0.0043 +0.0507] 8/10 | clinical -0.0108 [-0.0202 -0.0018] 3/10 | controller minus clinical +0.0362 [+0.0213 +0.0583] 10/10 | arms with 0 uA are included

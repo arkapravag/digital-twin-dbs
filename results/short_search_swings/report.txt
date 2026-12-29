@@ -1,0 +1,7 @@
+10 patients; same twin; reward differences, 95% CI, patients better
+controller short   minus everybody +0.0115 [-0.0165 +0.0422] 8/10 | minus clinical +0.0224 [+0.0000 +0.0509] 9/10 | minus controller 1358 -0.0138 [-0.0223 -0.0067] 1/10 | off 20%, median [ 137. 1020.]
+controller narrow  minus everybody +0.0101 [-0.0125 +0.0332] 6/10 | minus clinical +0.0209 [+0.0043 +0.0408] 8/10 | minus controller 1358 -0.0152 [-0.0238 -0.0068] 2/10 | off 0%, median [ 158.5 1020. ]
+head start         minus everybody +0.0250 [+0.0090 +0.0450] 9/10 | minus clinical +0.0358 [+0.0228 +0.0546] 10/10 | minus controller 1358 -0.0003 [-0.0086 +0.0075] 4/10 | off 10%, median [ 180. 1000.]
+controller 1358    minus everybody +0.0253 [+0.0043 +0.0507] 8/10 | minus clinical +0.0362 [+0.0213 +0.0583] 10/10 | minus controller 1358 +0.0000 [+0.0000 +0.0000] 0/10
+clinical           minus everybody -0.0108 [-0.0202 -0.0018] 3/10 | minus clinical +0.0000 [+0.0000 +0.0000] 0/10 | minus controller 1358 -0.0362 [-0.0583 -0.0213] 0/10
+head start minus controller short +0.0135 [+0.0011 +0.0279] 7/10 | narrow minus short -0.0015 [-0.0124 +0.0097] 4/10 | head start minus narrow +0.0149 [+0.0069 +0.0241] 9/10
