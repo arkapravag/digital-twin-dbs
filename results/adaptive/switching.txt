@@ -1,0 +1,8 @@
+constant 0               p_beta x1.00 | windowed x1.00 | share of the constant-1000 effect -0% / -0%
+constant 500             p_beta x0.85 | windowed x0.85 | share of the constant-1000 effect 64% / 60%
+constant 1000            p_beta x0.77 | windowed x0.76 | share of the constant-1000 effect 100% / 100%
+on/off, 1 s cycle        p_beta x0.95 | windowed x0.97 | share of the constant-1000 effect 19% / 12%
+1 s cycle, 0.3 s ramps   p_beta x0.92 | windowed x0.87 | share of the constant-1000 effect 33% / 50%
+on/off, 4 s cycle        p_beta x0.89 | windowed x0.88 | share of the constant-1000 effect 46% / 47%
+4 s cycle, 1 s ramps     p_beta x0.89 | windowed x0.88 | share of the constant-1000 effect 43% / 46%
+on/off, 20 s cycle       p_beta x0.87 | windowed x0.87 | share of the constant-1000 effect 52% / 49%
