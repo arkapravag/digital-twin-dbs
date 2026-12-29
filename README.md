@@ -35,7 +35,7 @@ python3 find_setting.py --twin P01.json --trials 200 --out search.csv           
 python3 find_setting.py --log trials.csv --baseline 1.03 --max-amp 1000               # from readings (freq,amp,p_beta): best so far and what to try next
 ```
 `--exclude PD1-L` leaves a patient out of the starting belief (do this when testing on that patient's twins). `--max-amp` and `--freqs` limit what it may suggest. The noise of one
-trial is learned from repeated trials. **Research only:** amplitudes are the model's uA/cm2 with no validated conversion to mA or V, and the
+trial is learned from repeated trials. On a twin the final choice is then measured in separate 20 s runs; trust that gain, not the search's own estimate, which can be much too high. **Research only:** amplitudes are the model's uA/cm2 with no validated conversion to mA or V, and the
 starting belief is simulated (`pdtwin/dbs_prior.json`, written by `scripts/58_make_prior.py`). It has never been tested on a patient.
 
 ## How a twin is built

@@ -12,17 +12,29 @@ From readings (one step at a time: prints the best setting so far and the next o
 RESEARCH ONLY.  Amplitudes are the model's uA/cm2.  There is no validated conversion to a patient's mA or V, the starting belief comes from simulations,
 and beta is not symptoms: this is not a tool for programming a patient's stimulator.
 """
-import argparse, csv, sys
+import argparse, csv, os, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pdtwin.search import Search, reader
 def show(s):
-    b = s.best(); n = len(s.log); name = lambda x: f"{x['freq']} Hz / {x['amp']}" if x["amp"] else "no DBS"; print(f"best after {n} trials: {name(b)}   reward gain over no DBS {b['gain']:+.3f} (SD {b['sd']:.3f}), chance of being the best {b['p_best']:.0%}")
+    b = s.best(); n = len(s.log); name = lambda x: f"{x['freq']} Hz / {x['amp']}" if x["amp"] else "no DBS"; print(f"best after {n} trials: {name(b)}   estimated reward gain over no DBS {b['gain']:+.3f} (SD {b['sd']:.3f}), chance of being the best {b['p_best']:.0%}")
     print("next best: " + ", ".join(f"{name(x)} ({x['p_best']:.0%})" for x in b["others"][:3]) + f"   (trial noise {s.noise:.2f})")
+def steady(a):
+    from pdtwin.brain import Brain
+    d, m, f, x, seed = a; return float(Brain(d).simulate([(2, m, f, x), (20, m, f, x)], seed=seed)["p_beta"][2:].mean())
+def check(s, d, m, runs=8):
+    """Best setting against no DBS and clinical DBS in separate 20 s runs: single seconds right after a change of setting misjudge the size of the effect."""
+    from multiprocessing import get_context
+    import numpy as np
+    b = s.best(); S = list(dict.fromkeys([(130, 0), (130, 1000), (b["freq"], b["amp"])]))
+    with get_context("spawn").Pool(min(4, os.cpu_count() or 1)) as p: R = np.array(p.map(steady, [(d, m, *x, 900000 + i) for x in S for i in range(runs)], chunksize=1)).reshape(len(S), runs)
+    W = np.array([[s.reward(s.index(*x), v) for v in r] for x, r in zip(S, R)]); g = W - W[0]; se = lambda x: x.std(ddof=1) / len(x)**.5
+    print(f"checked in {runs} separate runs of 20 s each, against no DBS (+- standard error):")
+    for x, r, v in zip(S[1:], R[1:], g[1:]): print(f"  {x[0]} Hz / {x[1]}{' (clinical)' if x == (130, 1000) else ''}: reward {v.mean():+.3f} +- {se(v):.3f}, p_beta x{r.mean() / R[0].mean():.2f}")
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); g = p.add_mutually_exclusive_group(required=True); g.add_argument("--twin"); g.add_argument("--log")
     p.add_argument("--trials", type=int, default=200); p.add_argument("--mode", help="mode of the twin (default: its reference)"); p.add_argument("--baseline", type=float); p.add_argument("--max-amp", type=float); p.add_argument("--freqs", help="allowed frequencies, e.g. 130,180")
-    p.add_argument("--noise", type=float, help="SD of the reward of one trial (default: learned from repeated trials)"); p.add_argument("--exclude", default="", help="patients left out of the starting belief, e.g. PD1-L"); p.add_argument("--seed", type=int, default=0); p.add_argument("--out", help="write the twin's trials to this csv"); a = p.parse_args()
+    p.add_argument("--noise", type=float, help="SD of the reward of one trial (default: learned from repeated trials)"); p.add_argument("--exclude", default="", help="patients left out of the starting belief, e.g. PD1-L"); p.add_argument("--seed", type=int, default=0); p.add_argument("--no-check", action="store_true", help="skip the separate runs that measure the gain of the final choice"); p.add_argument("--out", help="write the twin's trials to this csv"); a = p.parse_args()
     kw = dict(exclude=[x for x in a.exclude.split(",") if x], max_amp=a.max_amp, freqs=[int(x) for x in a.freqs.split(",")] if a.freqs else None, noise=a.noise)
     if a.log:
         if a.max_amp is None or not a.baseline or a.baseline <= 0: p.error("--log needs --max-amp and a positive --baseline")
@@ -37,4 +49,5 @@ def main():
     show(s)
     if a.out:
         with open(a.out, "w", newline="") as h: w = csv.writer(h); w.writerow(("freq", "amp", "p_beta")); w.writerows(L)
+    if not a.no_check: check(s, b.d, m)
 if __name__ == "__main__": main()
