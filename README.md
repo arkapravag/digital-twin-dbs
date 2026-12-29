@@ -11,7 +11,7 @@ as the patient's did, and responds to DBS, so it can be used in closed loop.
 ```bash
 pip install -r requirements.txt            # also needs gcc
 python3 make_twin.py --id P01 --fs 1000 --rec off_rest=off.csv --rec on_rest=on.csv --rec off_walk=walk.csv \
-                     --dbs off_rest=off_stim.csv --out P01.json                                   # about 10 min on 4 cores
+                     --dbs off_rest=off_stim.csv --out P01.json                                   # 10-15 min on 4 cores
 python3 simulate_twin.py P01.json "60:off_rest, 60:off_rest@130/1000, 60:0.5*on_rest, 60:on_rest+off_walk" --out run1
 ```
 One bipolar channel per file (.csv/.txt/.npy, >= 55 s, any unit, same contacts throughout); the first `--rec` is the reference. The last 30 % of each
