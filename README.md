@@ -90,7 +90,8 @@ it made the twins look too steady. With separate seeds per twin, on the twins wi
 
 The old rule guessed how long the swings last from one lag of each short recording, and set them to zero in 27 % of cases. The new one shares that memory between patients (0.7 per 0.95 s) and
 fits only the strengths, over 8 s. The twins are now right **on average**; the error for a single patient is unchanged (5 s: 20 % before and after, patient's own halves 19 %).
-Mean p_beta, spectrum and bursts (`scripts/60_bursts_fair.py`) do not change clearly. `make_twin.py` uses it from now on; the controller and adaptive tests below were made with the old rule.
+Mean p_beta, spectrum and bursts (`scripts/60_bursts_fair.py`) do not change clearly. `make_twin.py` uses it from now on; the controller and adaptive tests below were first made with the old rule and then
+repeated with the new one (`scripts/62_swings_mab.py`); both results are given.
 
 **DBS**, 30 hemispheres of 15 patients (zenodo 19371521), fitted while seated. Error of log p_beta(DBS)/p_beta(no DBS):
 
@@ -309,6 +310,18 @@ These settings are used on twins they were not learned on; on its own twin the c
 Here it is not clearly better than clinical, and slightly behind the grid (-0.005, CI -0.010 to -0.001). Learning on one twin is now worse than clinical.
 The earlier winner, 180 Hz / 500, depended on the old twins' too strong response to low currents.
 
+**Repeated with the corrected slow swings** (`scripts/62_swings_mab.py`; the scores leave the swings out, so only what the searches learn can change):
+
+| Setting chosen by | Gain, old -> new swings | New: minus clinical (95 % CI) |
+|---|---|---|
+| One setting for everybody (180 Hz / 1000) | +0.082 -> +0.082 | +0.013 (+0.003 to +0.022) |
+| Coarse search | +0.082 -> +0.081 | +0.012 (-0.000 to +0.024) |
+| Grid | +0.078 -> +0.079 | +0.009 (-0.002 to +0.022) |
+| Controller, 4 twins | +0.073 -> +0.078 | +0.009 (+0.001 to +0.017) |
+| Controller, 1 twin | +0.059 -> +0.061 | -0.008 (-0.019 to +0.003) |
+
+The picture is the same. The controller on 4 twins is now just above clinical and level with the grid (-0.001, CI -0.009 to +0.009), but it moved by only 0.005, which can be luck of the search.
+
 ### Does the winner depend on the uncertain numbers? (`scripts/48_response_sensitivity.py`, 3 twins per patient)
 
 | Response | Best on average | 180 Hz / 1000 minus clinical (95 % CI) |
@@ -353,6 +366,9 @@ trial goes to the best setting of one random draw from the current belief (Thomp
 - The head start matches the full controller with about a seventh of the trials (+0.002, CI -0.004 to +0.008) and beats the controller at 200 trials
   (+0.009, CI +0.002 to +0.016). With the wrong prior that lead is gone (+0.001, CI -0.019 to +0.016), but nothing is lost either.
 - Giving the unmodified controller fewer settings did not help.
+- **Repeated with the corrected slow swings** (minus everybody's setting; the wrong prior was not repeated): controller with 1358 trials +0.025 (+0.004 to +0.051), head start +0.025 (+0.009 to
+  +0.045), controller with 200 trials +0.012 (-0.017 to +0.042), with 15 settings +0.010 (-0.013 to +0.033). The head start still matches the full controller (-0.000, CI -0.009 to +0.008)
+  and beats the short one (+0.014, CI +0.001 to +0.028).
 - The searches read single noisy seconds; the scores use separate, longer runs without fluctuation.
 
 ### Adaptive DBS does not beat constant DBS in the twins (`scripts/51_adaptive.py`, `54_switching.py`, `55_adaptive_ramps.py`)
@@ -369,11 +385,20 @@ trial goes to the best setting of one random draw from the current belief (Thomp
 | Sham of the one with ramps | 469 | x0.98 | 3.0 |
 
 - Mean p_beta: worse than constant DBS with the same mean amplitude (with ramps +0.023 log, CI +0.013 to +0.032); timing adds nothing over sham (+0.001).
-- **Timing does cut long bursts** compared with sham (with ramps -0.68 per minute, CI -1.10 to -0.34), but not clearly more than constant DBS with the same mean
+- Timing cuts long bursts compared with sham (with ramps -0.68 per minute, CI -1.10 to -0.34; weaker in the repeat below), but not clearly more than constant DBS with the same mean
   amplitude (-0.32, CI -0.81 to +0.03).
 - Part of the reason is the twin: beta rebounds at every abrupt switch. Half a second on, half a second off gives 12-19 % of the effect of constant DBS, with ramps 33-50 %.
   The twins were never fitted to recordings of DBS being switched, so this is a property of the model, not a finding about patients. They also respond strongly
   to low constant amplitudes, which favours constant DBS.
+- **Repeated with the corrected slow swings** (with ramps; `TWINS=swings`), plus a slow version that decides every 5 s from the mean beta of the last 5 s:
+
+  | | Mean amplitude | p_beta | Long bursts / min (sham) | p_beta (log) minus constant, same mean amplitude | Long bursts minus sham |
+  |---|---|---|---|---|---|
+  | Fast (last 0.5 s of beta) | 443 | x0.97 | 2.4 (2.8) | +0.018 (+0.008 to +0.029) | -0.34 (-0.74 to +0.03) |
+  | Slow (every 5 s) | 503 | x0.97 | 3.2 (3.1) | +0.013 (+0.002 to +0.025) | +0.14 (-0.13 to +0.51) |
+
+  Still worse than constant DBS for mean p_beta. The effect on long bursts keeps its direction but is no longer certain. Following the slow swings does not help either, although the
+  twins now have them: timing adds nothing over sham (-0.001, CI -0.004 to +0.003), and long bursts are more frequent than with constant DBS (+0.47 per minute, CI +0.06 to +0.87).
 - Not modelled: side effects, symptoms, stimulation artefacts in the sensed signal, medication cycles, after-effects of DBS.
 
 ## Limits of the twins
