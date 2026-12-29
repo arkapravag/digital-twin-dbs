@@ -26,6 +26,15 @@ def drive_gain(resp, freq, amp):
     if not resp or not freq or not amp: return 1.
     return 1 + resp["drive"] * np.exp(-.5 * (np.log(freq / 60) / resp["width"])**2) * (1 - np.exp(-(amp / 500)**2))
 
+# ------------------------------------------------------------------ what is left of the DBS effect after DBS stops (scripts/63)
+AFTER = dict(tau=5., on=.3)                                         # seconds; patients' beta is back about 9 s after the end of DBS, the bare circuit's within 0.5 s
+SHARE_F, SHARE_A = (55, 90, 130, 180), (0, 250, 500, 1000, 2000, 3500, 5000)
+SHARE = np.array([[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.14, 0.24, 0.3, 0.54, 0.68, 0.77], [0.0, 0.28, 0.77, 1.0, 1.22, 1.35, 1.36], [0.0, 0.27, 0.88, 1.23, 1.53, 1.68, 1.83]])
+def dbs_depth(freq, amp):
+    """Suppression at a setting as a share of that at 130 Hz / 1000 uA/cm2: mean of 80 twins of 10 patients; 0 where DBS does not lower beta."""
+    if not freq or not amp: return 0.
+    return float(np.interp(amp, SHARE_A, [np.interp(np.log(freq), np.log(SHARE_F), q) for q in SHARE.T]))
+
 # ------------------------------------------------------------------ targets
 def dynamics(pbw):
     """Split window-to-window variance of log p_beta into a slow AR(1) state (sd, rho per 0.95 s) and fast noise."""
@@ -188,8 +197,9 @@ def fit_coverage(d, dbs, pmap, seeds=8, seconds=20, seed0=970):
 def fit_response(d, dbs, pmap, response=RESPONSE):
     """Give the twin the response to DBS settings seen in published recordings, then the coverage that restores the patient's own DBS effect.
     dbs: [dict(mode, ratio, freq, amp)]; empty = population effect."""
-    d = json.loads(json.dumps(d)); e = d["electrode"]; e.update(response=dict(response), coverage=float(np.clip(e["coverage"] * 1.5, .03, 1))); dbs = [{k: x[k] for k in ("mode", "ratio", "freq", "amp") if k in x} for x in dbs] or [dict(mode=d["reference"], ratio=POP_RATIO)]
+    d = json.loads(json.dumps(d)); e = d["electrode"]; e.pop("after", None); e.update(response=dict(response), coverage=float(np.clip(e["coverage"] * 1.5, .03, 1))); dbs = [{k: x[k] for k in ("mode", "ratio", "freq", "amp") if k in x} for x in dbs] or [dict(mode=d["reference"], ratio=POP_RATIO)]
     for _ in range(2): d = fit_coverage(d, dbs, pmap); d["electrode"].pop("coverage_without_bursts", None)
+    m = d["reference"]; R = pmap(_mean, [(d, m, f, amp, 990 + s, 20) for f, amp in ((0, 0), (DBS_FREQ, DBS_AMP)) for s in range(8)]); d["electrode"]["after"] = {**AFTER, "effect": float(np.mean(R[8:]) - np.mean(R[:8]))}      # how DBS fades after it stops
     return d
 
 # ------------------------------------------------------------------ simulation
@@ -237,8 +247,16 @@ class Brain:
 class Session:
     """One continuous run of the brain.  drift: let the slow beta state fluctuate as it did in the patient."""
     def __init__(self, brain, seed=0, drift=True, burn_ms=1000):
-        self.b, self.drift, self.rng = brain, drift, np.random.default_rng(50_000 + seed); self.z = self.rng.standard_normal(); self.rf = np.random.default_rng(90_000 + seed); self.zf = self.rf.standard_normal(); self.train = BU.Train(130_000 + seed)
+        self.b, self.drift, self.rng = brain, drift, np.random.default_rng(50_000 + seed); self.z = self.rng.standard_normal(); self.rf = np.random.default_rng(90_000 + seed); self.zf = self.rf.standard_normal(); self.train = BU.Train(130_000 + seed); self.left = 0.
         self.sim = Stepper(seed, stim_gain=brain.gain, r=brain.d["wiring"]); self.sim.step(brain.params(), burn_ms)
+    def after(self, w, x, freq, amp, dt):
+        """Shift of the slow state that keeps the suppression reached during DBS and lets it fade with time constant tau.  Changes nothing while DBS is
+        constant, and nothing in twins whose beta DBS does not lower."""
+        a = self.b.d["electrode"].get("after")
+        if not a or a["effect"] >= 0: return 0.
+        now = a["effect"] * dbs_depth(freq, amp); self.left = now + (self.left - now) * np.exp(-dt / a["on" if now < self.left else "tau"]); gap = min(self.left - now, 0.)
+        if gap > -1e-4: return 0.
+        m = self.b.modes[max(w, key=lambda k: abs(w[k]))]; X, Y = m["curve_x"], m["curve_logpb"]; return float(np.interp(np.interp(x, X, Y) + gap, Y, X) - np.interp(x, X, X))
     def step(self, ms=1000, mode=None, freq=0., amp=0., x=None):
         """Advance ms.  x: impose the slow state (scalar or one value per 250 ms) instead of drifting.  p_beta: GPi, last 0.95 s; p_beta_lfp: the same at the
         site that was matched to the patient (twins fitted in STN)."""
@@ -248,6 +266,7 @@ class Session:
             jit, rf = D.get("jitter", 0.), JITTER_RHO**(ms / k / NW); self.zf = rf * self.zf + np.sqrt(1 - rf**2) * self.rf.standard_normal()
             xx = (np.atleast_1d(x)[min(j, np.size(x) - 1)] if x is not None else (D["sd"] * self.z + jit * self.zf - D.get("bias", .5) * (D["sd"]**2 + jit**2) if self.drift else 0.)); xs.append(xx)
             bu = self.b.modes[max(w, key=lambda k: abs(w[k]))].get("burst") if self.b.bursts else None; cx = self.train.step(bu, int(round(ms / k * 100))) if bu else None
+            xx = xx + self.after(w, xx, freq, amp, ms / k / 1000)
             p = self.b.params(w, xx + (bu["x0"] if bu else 0.)); g = drive_gain(self.b.resp, freq, amp)
             if g != 1: p["noise_sd"] *= g; cx = None if cx is None else cx * g
             o = self.sim.step(p, ms / k, freq, amp, cx=cx); o["dbs2"] = float(np.mean(self.sim.last_dbs**2)); O.append(o)
