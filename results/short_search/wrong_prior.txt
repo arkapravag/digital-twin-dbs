@@ -1,0 +1,7 @@
+prior's own favourite {(180, 500)}
+wrong prior, 200 trials  minus everybody +0.0210 [+0.0102 +0.0329] 8/10 | wrong prior, 200 trials minus this +0.0000 [+0.0000 +0.0000] 0/10
+wrong prior, no trials   minus everybody -0.0185 [-0.0373 -0.0015] 3/10 | wrong prior, 200 trials minus this +0.0394 [+0.0202 +0.0625] 9/10
+right prior, 200 trials  minus everybody +0.0296 [+0.0080 +0.0586] 8/10 | wrong prior, 200 trials minus this -0.0086 [-0.0283 +0.0044] 5/10
+controller short         minus everybody +0.0202 [-0.0029 +0.0487] 7/10 | wrong prior, 200 trials minus this +0.0008 [-0.0186 +0.0162] 6/10
+controller 1358          minus everybody +0.0280 [+0.0055 +0.0568] 8/10 | wrong prior, 200 trials minus this -0.0070 [-0.0257 +0.0064] 4/10
+clinical                 minus everybody -0.0108 [-0.0202 -0.0018] 3/10 | wrong prior, 200 trials minus this +0.0318 [+0.0241 +0.0399] 10/10
