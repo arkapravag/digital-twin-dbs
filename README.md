@@ -28,6 +28,16 @@ s.step(1000, mode={"on_rest": .5})                                 # half-way to
 **Testing a controller?** Add `--ensemble 8`. Many different brains fit one patient equally well, so this also writes 8 different twins that all fit
 (`P01_e1.json`...). A result that holds on only one of them is a result about that twin, not about the patient.
 
+**Looking for a good DBS setting?** `find_setting.py` starts from what worked in the other patients' twins and picks each next trial from what it has learned so far.
+On twins, 200 one-second trials matched the 1358-trial controller (see "A short search").
+```bash
+python3 find_setting.py --twin P01.json --trials 200 --out search.csv                 # whole search on a twin, under 1 min
+python3 find_setting.py --log trials.csv --baseline 1.03 --max-amp 1000               # from readings (freq,amp,p_beta): best so far and what to try next
+```
+`--exclude PD1-L` leaves a patient out of the starting belief (do this when testing on that patient's twins). `--max-amp` and `--freqs` limit what it may suggest. If it
+reports a very different spread between repeated trials, set `--noise`. **Research only:** amplitudes are the model's uA/cm2 with no validated conversion to mA or V, and the
+starting belief is simulated (`pdtwin/dbs_prior.json`, written by `scripts/58_make_prior.py`). It has never been tested on a patient.
+
 ## How a twin is built
 
 - **The brain:** 12 circuit parameters, fixed random wiring, and a fixed electrode (which STN cells DBS reaches, and how many). Never changes between modes.
